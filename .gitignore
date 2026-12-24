@@ -10,3 +10,4 @@
 *.class
 *.jks
 *.keystore
+.kotlin/

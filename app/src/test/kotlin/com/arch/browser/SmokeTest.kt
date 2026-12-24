@@ -1,0 +1,65 @@
+package com.arch.browser
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.recyclerview.widget.RecyclerView
+import com.arch.browser.util.ServiceLocator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
+
+/** Launches the real activities. One test because ServiceLocator's singletons outlive a test method. */
+@RunWith(RobolectricTestRunner::class)
+class SmokeTest {
+
+    @Test fun `launch, open a link, refuse http, use the library`() {
+        val main = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = main.get()
+        val tabs = ServiceLocator.tabManager
+        waitUntil("first tab attached") { tabs.currentTab()?.isLive == true }
+
+        val home = activity.findViewById<View>(R.id.home_overlay)
+        assertTrue("home screen must survive attaching a WebView", home.isShown)
+
+        main.newIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")))
+        waitUntil("link opened") { tabs.currentTab()?.url == "https://example.com" && tabs.currentTab()!!.isLive }
+        assertEquals("https://example.com", shadowOf(tabs.currentTab()!!.webView).lastLoadedUrl)
+        assertFalse(home.isShown)
+
+        val http = Uri.parse("http://plain.example/")
+        tabs.insecure(tabs.currentTab()!!, http, secureFailed = false)
+        waitUntil("warning") { ShadowDialog.getLatestDialog()?.isShowing == true }
+        val warning = ShadowDialog.getLatestDialog() as AlertDialog
+        warning.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        waitUntil("dismissed") { !warning.isShowing }
+        assertFalse("Go back must not approve the host", tabs.mayLoad(http))
+
+        activity.onDownload("blob:https://example.com/1", null, null, null)
+        assertEquals(
+            activity.getString(R.string.download_unsupported),
+            activity.findViewById<TextView>(R.id.snackbar_text).text,
+        )
+
+        ServiceLocator.database.addHistory("https://example.com/", "Example", System.currentTimeMillis())
+        val library = Robolectric.buildActivity(
+            LibraryActivity::class.java, LibraryActivity.intent(activity, history = true)
+        ).setup().get()
+        val list = library.findViewById<RecyclerView>(R.id.rv_pages)
+        waitUntil("history rows") { list.adapter!!.itemCount == 2 && list.childCount == 2 } // header + page
+        list.getChildAt(1).performClick()
+        assertEquals(Activity.RESULT_OK, shadowOf(library).resultCode)
+        assertEquals("https://example.com/", shadowOf(library).resultIntent.getStringExtra(LibraryActivity.EXTRA_URL))
+
+        main.pause().stop().destroy()
+    }
+}

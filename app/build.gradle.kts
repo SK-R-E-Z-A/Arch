@@ -46,6 +46,10 @@ android {
         jvmTarget = "17"
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     // Do not embed the dependency metadata blob in the APK (smaller, less to sign).
     dependenciesInfo {
         includeInApk = false
@@ -77,4 +81,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
+    // Test-only, never in the APK. Robolectric runs the real SQLite / Activity / Uri code on the JVM.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
