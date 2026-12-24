@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/action_new_tab" android:title="@string/action_new_tab" />
+    <item android:id="@+id/action_reload" android:title="@string/action_reload" />
+    <item android:id="@+id/action_bookmark" android:title="@string/action_bookmark" />
+    <item android:id="@+id/action_share" android:title="@string/action_share" />
+    <item android:id="@+id/action_copy" android:title="@string/action_copy" />
+</menu>

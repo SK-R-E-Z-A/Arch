@@ -1,0 +1,27 @@
+package com.arch.browser.tab
+
+import android.os.Bundle
+import android.webkit.WebView
+
+/**
+ * In-memory tab. [webView] is non-null only while this tab holds a live renderer;
+ * [savedState] carries the serialized navigation stack while it does not.
+ */
+class TabModel(
+    val id: Long,
+    var url: String,
+    var title: String,
+    var scrollY: Int = 0,
+    var position: Int = 0,
+) {
+    var webView: WebView? = null
+    var savedState: Bundle? = null
+
+    /** One-shot scroll target applied on the next onPageFinished, then cleared. */
+    var pendingScrollY: Int = 0
+
+    val isLive: Boolean get() = webView != null
+
+    override fun equals(other: Any?): Boolean = other is TabModel && other.id == id
+    override fun hashCode(): Int = id.hashCode()
+}

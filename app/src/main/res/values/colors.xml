@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="true_black">#000000</color>
+    <color name="background">#0A0A0A</color>
+    <color name="surface">#141414</color>
+    <color name="surface_variant">#1C1C1C</color>
+    <color name="crimson">#E50914</color>
+    <color name="crimson_pressed">#FF2A36</color>
+    <color name="text_primary">#F5F5F5</color>
+    <color name="text_secondary">#8E8E93</color>
+    <color name="divider">#262626</color>
+    <color name="ic_launcher_background">#0A0A0A</color>
+</resources>

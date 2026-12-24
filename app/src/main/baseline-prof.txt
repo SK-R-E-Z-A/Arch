@@ -1,0 +1,17 @@
+# Human-readable baseline profile (HRF). AGP compiles this into the app's baseline
+# profile so the hot startup path is AOT-compiled on first run (instant cold start).
+# Replace/extend with a generated profile from a Macrobenchmark run for best results.
+HSPLcom/arch/browser/ArchApplication;->onCreate()V
+HSPLcom/arch/browser/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/arch/browser/MainActivity;->deferredInit()V
+HSPLcom/arch/browser/MainActivity;->attachActive(J)V
+Lcom/arch/browser/ArchApplication;
+Lcom/arch/browser/MainActivity;
+Lcom/arch/browser/util/ServiceLocator;
+Lcom/arch/browser/tab/TabManager;
+Lcom/arch/browser/tab/TabModel;
+Lcom/arch/browser/tab/WebViewPool;
+Lcom/arch/browser/engine/ContentBlocker;
+Lcom/arch/browser/engine/ArchWebViewClient;
+Lcom/arch/browser/engine/ArchWebChromeClient;
+Lcom/arch/browser/data/ArchDatabase;

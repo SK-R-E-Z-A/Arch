@@ -1,0 +1,120 @@
+# Arch base blocklist — well-known ad/tracker hosts. Conservative on purpose
+# (no first-party CDNs, no comment/login providers). Matching blocks the listed
+# host AND any subdomain, so base domains like "doubleclick.net" cover all of it.
+# Rebuild blocklist.bin after editing:  java BlockListGen blocklist_domains.txt ../app/src/main/assets/blocklist.bin
+
+# --- Google ads / analytics (specific hosts; never the bare google.com) ---
+doubleclick.net
+googlesyndication.com
+googleadservices.com
+googletagservices.com
+googletagmanager.com
+google-analytics.com
+adservice.google.com
+app-measurement.com
+crashlytics.com
+
+# --- Ad exchanges / SSPs / DSPs ---
+adnxs.com
+adsrvr.org
+rubiconproject.com
+pubmatic.com
+openx.net
+casalemedia.com
+criteo.com
+criteo.net
+taboola.com
+outbrain.com
+adcolony.com
+applovin.com
+chartboost.com
+inmobi.com
+mopub.com
+smartadserver.com
+3lift.com
+sharethrough.com
+yieldmo.com
+gumgum.com
+indexww.com
+bidswitch.net
+amazon-adsystem.com
+advertising.com
+adform.net
+adroll.com
+rfihub.com
+tapad.com
+exelator.com
+eyeota.net
+sitescout.com
+yieldlab.net
+mathtag.com
+turn.com
+sizmek.com
+flashtalking.com
+smartadserver.net
+
+# --- Verification / viewability ---
+moatads.com
+adsafeprotected.com
+doubleverify.com
+
+# --- Data brokers / DMPs ---
+scorecardresearch.com
+quantserve.com
+quantcount.com
+bluekai.com
+demdex.net
+omtrdc.net
+2o7.net
+everesttech.net
+krxd.net
+agkn.com
+rlcdn.com
+crwdcntrl.net
+nexac.com
+bkrtx.com
+comscore.com
+
+# --- Product analytics / session replay ---
+hotjar.com
+mixpanel.com
+segment.com
+segment.io
+amplitude.com
+fullstory.com
+mouseflow.com
+clicktale.net
+chartbeat.com
+chartbeat.net
+nr-data.net
+optimizely.com
+crazyegg.com
+kissmetrics.com
+kissmetrics.io
+heapanalytics.com
+mparticle.com
+
+# --- Mobile attribution ---
+branch.io
+adjust.com
+appsflyer.com
+kochava.com
+singular.net
+tenjin.io
+
+# --- Social pixels / trackers (specific hosts only) ---
+connect.facebook.net
+ads-twitter.com
+analytics.twitter.com
+bat.bing.com
+clarity.ms
+tr.snapchat.com
+ct.pinterest.com
+px.ads.linkedin.com
+snap.licdn.com
+analytics.tiktok.com
+mc.yandex.ru
+
+# --- Misc widgets ---
+addthis.com
+sharethis.com

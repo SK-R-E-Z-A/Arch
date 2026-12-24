@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Only non-sensitive prefs go to cloud backup. Browsing data (history, tabs) in
+         arch.db is device-local privacy data and is deliberately NOT cloud-backed. -->
+    <include domain="sharedpref" path="arch_prefs.xml" />
+    <exclude domain="database" path="arch.db" />
+</full-backup-content>

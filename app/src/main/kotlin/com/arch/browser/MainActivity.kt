@@ -1,0 +1,344 @@
+package com.arch.browser
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.WebView
+import android.widget.FrameLayout
+import androidx.activity.addCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.PopupMenu
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.arch.browser.databinding.ActivityMainBinding
+import com.arch.browser.tab.BrowserUiDelegate
+import com.arch.browser.tab.TabManager
+import com.arch.browser.tab.TabModel
+import com.arch.browser.tab.WebViewPool
+import com.arch.browser.ui.TabAdapter
+import com.arch.browser.util.ServiceLocator
+import com.arch.browser.util.UrlUtils
+import kotlinx.coroutines.launch
+
+class MainActivity : AppCompatActivity(), BrowserUiDelegate {
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var tabAdapter: TabAdapter
+    private val tabs: TabManager get() = ServiceLocator.tabManager
+
+    private var attachedTabId = -1L
+    private var started = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        wireChrome()
+        // Defer every heavy touch (WebView, DB, restore) until the first frame is drawn.
+        binding.root.post { deferredInit() }
+    }
+
+    private fun deferredInit() {
+        if (started) return
+        started = true
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+            )
+            v.setPadding(0, bars.top, 0, bars.bottom)
+            insets
+        }
+
+        WebViewPool.configureStatics()
+
+        tabAdapter = TabAdapter(
+            items = emptyList(),
+            activeId = -1L,
+            onSelect = { id -> tabs.select(id); closeSheet() },
+            onClose = { id -> tabs.closeTab(id); refreshSheet() },
+        )
+        binding.rvTabs.layoutManager = LinearLayoutManager(this)
+        binding.rvTabs.adapter = tabAdapter
+
+        tabs.delegate = this
+        observeState()
+        // Fold any cold-launch URL into restore() so it runs as one coroutine (no stray tab).
+        tabs.restore(extractUrl(intent))
+    }
+
+    private fun wireChrome() {
+        binding.btnBack.setOnClickListener { currentWebView()?.takeIf { it.canGoBack() }?.goBack() }
+        binding.btnTabs.setOnClickListener { openSheet() }
+        binding.btnMenu.setOnClickListener { showMenu(it) }
+        binding.btnNewTab.setOnClickListener { tabs.newTab(); closeSheet() }
+        binding.btnCloseSheet.setOnClickListener { closeSheet() }
+        binding.sheetScrim.setOnClickListener { closeSheet() }
+
+        binding.urlBar.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_SEARCH
+            ) {
+                submitOmnibox()
+                true
+            } else false
+        }
+        binding.urlBar.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) binding.urlBar.selectAll()
+        }
+
+        onBackPressedDispatcher.addCallback(this) {
+            when {
+                isSheetOpen() -> closeSheet()
+                currentWebView()?.canGoBack() == true -> currentWebView()?.goBack()
+                else -> moveTaskToBack(true)
+            }
+        }
+    }
+
+    // ---- state observation ----
+
+    private fun observeState() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { tabs.tabs.collect { onTabsChanged(it) } }
+                launch { tabs.activeId.collect { attachActive(it) } }
+            }
+        }
+    }
+
+    private fun onTabsChanged(list: List<TabModel>) {
+        binding.tvTabCount.text = list.size.toString()
+        if (isSheetOpen()) refreshSheet()
+    }
+
+    private fun attachActive(id: Long) {
+        if (id < 0) return
+        val tab = tabs.tab(id) ?: return
+        ensureAttached(tab)
+        updateOmnibox(tab)
+        toggleHome(tab.url)
+        binding.tvTabCount.text = tabs.tabs.value.size.toString()
+    }
+
+    private fun ensureAttached(tab: TabModel): WebView {
+        val wv = tabs.webViewFor(tab)
+        if (binding.webContainer.getChildAt(0) !== wv) {
+            binding.webContainer.removeAllViews()
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            binding.webContainer.addView(
+                wv,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        attachedTabId = tab.id
+        return wv
+    }
+
+    // ---- omnibox ----
+
+    private fun submitOmnibox() {
+        val raw = binding.urlBar.text?.toString().orEmpty()
+        if (raw.isBlank()) return
+        val url = UrlUtils.toUrlOrSearch(raw)
+        val tab = tabs.currentTab() ?: return
+        val existed = tab.isLive
+        tab.url = url
+        tab.savedState = null
+        val wv = ensureAttached(tab)
+        if (existed) wv.loadUrl(url) // a freshly created WebView already loaded tab.url
+        toggleHome(url)
+        binding.urlBar.clearFocus()
+        hideKeyboard()
+    }
+
+    private fun updateOmnibox(tab: TabModel) {
+        if (binding.urlBar.hasFocus()) return
+        binding.urlBar.setText(if (tab.url == TabManager.HOME) "" else tab.url)
+    }
+
+    private fun toggleHome(url: String) {
+        binding.homeOverlay.visibility =
+            if (url.isEmpty() || url == TabManager.HOME) View.VISIBLE else View.GONE
+    }
+
+    // ---- menu ----
+
+    private fun showMenu(anchor: View) {
+        val wv = currentWebView()
+        val url = tabs.currentTab()?.url.orEmpty()
+        PopupMenu(this, anchor, Gravity.END).apply {
+            menuInflater.inflate(R.menu.menu_main, menu)
+            setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    R.id.action_new_tab -> tabs.newTab()
+                    R.id.action_reload -> wv?.reload()
+                    R.id.action_bookmark -> toggleBookmark(url, tabs.currentTab()?.title.orEmpty())
+                    R.id.action_share -> shareUrl(url)
+                    R.id.action_copy -> copyUrl(url)
+                    else -> return@setOnMenuItemClickListener false
+                }
+                true
+            }
+            show()
+        }
+    }
+
+    private fun toggleBookmark(url: String, title: String) {
+        if (!url.startsWith("http")) return
+        lifecycleScope.launch {
+            val db = ServiceLocator.database
+            val now = System.currentTimeMillis()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (db.isBookmarked(url)) db.removeBookmark(url) else db.addBookmark(url, title, now)
+            }
+        }
+    }
+
+    private fun shareUrl(url: String) {
+        if (url.isBlank()) return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    private fun copyUrl(url: String) {
+        if (url.isBlank()) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("url", url))
+    }
+
+    // ---- tab switcher sheet ----
+
+    private fun openSheet() {
+        refreshSheet()
+        binding.tabSheet.visibility = View.VISIBLE
+        binding.tabSheet.alpha = 0f
+        binding.tabSheet.animate().alpha(1f).setDuration(140).start()
+    }
+
+    private fun closeSheet() {
+        if (!isSheetOpen()) return
+        binding.tabSheet.animate().alpha(0f).setDuration(120)
+            .withEndAction { binding.tabSheet.visibility = View.GONE }.start()
+    }
+
+    private fun isSheetOpen(): Boolean = binding.tabSheet.visibility == View.VISIBLE
+
+    private fun refreshSheet() {
+        tabAdapter.submit(tabs.tabs.value, tabs.activeId.value)
+    }
+
+    // ---- BrowserUiDelegate ----
+
+    override fun onProgress(tabId: Long, progress: Int) {
+        if (tabId != tabs.activeId.value) return
+        val pb = binding.progress
+        if (progress >= 100) {
+            pb.progress = 100
+            pb.postDelayed({ pb.visibility = View.GONE; pb.progress = 0 }, 180)
+        } else {
+            pb.visibility = View.VISIBLE
+            pb.progress = progress
+        }
+    }
+
+    override fun onUrlChanged(tabId: Long, url: String) {
+        if (tabId != tabs.activeId.value) return
+        tabs.tab(tabId)?.let { updateOmnibox(it) }
+        toggleHome(url)
+    }
+
+    override fun onTabMetaChanged() {
+        if (isSheetOpen()) refreshSheet()
+    }
+
+    override fun openExternal(uri: Uri): Boolean {
+        return try {
+            val intent = if (uri.scheme == "intent") {
+                // Harden against intent redirection (CWE-926): a web page must never be
+                // able to target our own (or arbitrary explicit) components, nor grant URI
+                // permissions through us.
+                Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
+                    component = null
+                    selector = null
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    flags = flags and (
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                        ).inv()
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW, uri)
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // ---- intents ----
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (started) extractUrl(intent)?.let { tabs.newTab(it) }
+    }
+
+    /** Normalized URL from a VIEW/SEND intent, or null if there is none. */
+    private fun extractUrl(intent: Intent?): String? {
+        intent ?: return null
+        val raw = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        }?.trim().orEmpty()
+        return if (raw.isNotEmpty()) UrlUtils.toUrlOrSearch(raw) else null
+    }
+
+    // ---- memory + lifecycle ----
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            ServiceLocator.tabManagerOrNull?.onBackgrounded()
+        }
+    }
+
+    override fun onDestroy() {
+        binding.webContainer.removeAllViews() // detach the live WebView from the dying window
+        if (isFinishing) tabs.destroyAll()
+        super.onDestroy()
+    }
+
+    // ---- helpers ----
+
+    private fun currentWebView(): WebView? = tabs.currentTab()?.webView
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(binding.urlBar.windowToken, 0)
+    }
+}

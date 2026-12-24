@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- Cloud backup: prefs only. Browsing history/tabs never leave the device via Google's cloud. -->
+    <cloud-backup>
+        <include domain="sharedpref" path="arch_prefs.xml" />
+        <exclude domain="database" path="arch.db" />
+    </cloud-backup>
+    <!-- Device-to-device transfer is user-initiated and stays in the user's control,
+         so the full store (tabs, history, bookmarks) may move with a phone swap. -->
+    <device-transfer>
+        <include domain="database" path="arch.db" />
+        <include domain="sharedpref" path="arch_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

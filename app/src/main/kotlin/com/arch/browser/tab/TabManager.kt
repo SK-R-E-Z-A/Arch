@@ -1,0 +1,264 @@
+package com.arch.browser.tab
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.WebView
+import com.arch.browser.data.ArchDatabase
+import com.arch.browser.data.TabRecord
+import com.arch.browser.engine.ArchWebChromeClient
+import com.arch.browser.engine.ArchWebViewClient
+import com.arch.browser.engine.ContentBlocker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Owns the tab list and every live WebView, and enforces the low-RAM policy:
+ * at most [maxLive] renderers exist at once; inactive ones are serialized to a
+ * saved-state Bundle (+ URL/scroll to SQLite) and destroyed to reclaim renderer RAM.
+ *
+ * State is exposed as [StateFlow]s; the Activity observes and attaches the active WebView.
+ * App-scoped (held by ServiceLocator), so it survives config changes and background trims.
+ */
+class TabManager(
+    private val appContext: Context,
+    private val db: ArchDatabase,
+    override val blocker: ContentBlocker,
+) : WebCallbacks {
+
+    private val pool = WebViewPool(appContext)
+    val maxLive: Int get() = pool.maxLive
+
+    // Main.immediate: StateFlow mutation + WebView work stay on the UI thread; I/O hops to IO.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _tabs = MutableStateFlow<List<TabModel>>(emptyList())
+    val tabs: StateFlow<List<TabModel>> = _tabs
+
+    private val _activeId = MutableStateFlow(-1L)
+    val activeId: StateFlow<Long> = _activeId
+
+    /** Set by the Activity while it is alive; cleared in [destroyAll]. */
+    var delegate: BrowserUiDelegate? = null
+
+    /** LRU of tab ids that currently hold a live WebView (most-recent at the end). */
+    private val liveLru = ArrayDeque<Long>()
+
+    // ---- lifecycle / restore ----
+
+    /**
+     * Load saved tabs and, in the SAME coroutine, open [pendingUrl] if the app was
+     * cold-launched from a link — so restore() can't race a separate newTab() and leave
+     * a stray blank tab or a null active tab.
+     */
+    fun restore(pendingUrl: String? = null) {
+        if (_tabs.value.isNotEmpty()) {
+            if (pendingUrl != null) newTab(pendingUrl) // warm start: just open it
+            return
+        }
+        scope.launch {
+            val recs = withContext(Dispatchers.IO) { db.loadTabs() }
+            val models = recs.map { TabModel(it.id, it.url, it.title, it.scrollY, it.position) }.toMutableList()
+            var active = recs.firstOrNull { it.active }?.id ?: recs.firstOrNull()?.id ?: -1L
+            if (models.isEmpty() && pendingUrl == null) {
+                val id = withContext(Dispatchers.IO) { db.upsertTab(TabRecord(-1, HOME, "", 0, 0, true)) }
+                models.add(TabModel(id, HOME, "", 0, 0))
+                active = id
+            }
+            if (pendingUrl != null) {
+                val position = models.size
+                val id = withContext(Dispatchers.IO) {
+                    db.upsertTab(TabRecord(-1, pendingUrl, "", 0, position, true))
+                }
+                models.add(TabModel(id, pendingUrl, "", 0, position))
+                active = id
+            }
+            _tabs.value = models
+            _activeId.value = active
+        }
+    }
+
+    fun currentTab(): TabModel? = _tabs.value.firstOrNull { it.id == _activeId.value }
+    fun tab(id: Long): TabModel? = _tabs.value.firstOrNull { it.id == id }
+
+    // ---- tab operations ----
+
+    fun newTab(url: String = HOME) {
+        scope.launch {
+            val position = _tabs.value.size
+            val id = withContext(Dispatchers.IO) {
+                db.upsertTab(TabRecord(-1, url, "", 0, position, true))
+            }
+            _tabs.value = _tabs.value + TabModel(id, url, "", 0, position)
+            selectInternal(id)
+        }
+    }
+
+    fun select(id: Long) = selectInternal(id)
+
+    private fun selectInternal(id: Long) {
+        if (_activeId.value == id && _tabs.value.any { it.id == id }) return
+        _activeId.value = id
+        scope.launch(Dispatchers.IO) { db.setActiveTab(id) }
+    }
+
+    fun closeTab(id: Long) {
+        val list = _tabs.value.toMutableList()
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        destroyWebView(list[idx], save = false)
+        list.removeAt(idx)
+        scope.launch(Dispatchers.IO) { db.deleteTab(id) }
+
+        if (list.isEmpty()) {
+            _tabs.value = emptyList()
+            newTab() // always keep at least one tab
+            return
+        }
+        _tabs.value = list
+        if (_activeId.value == id) {
+            selectInternal(list[idx.coerceAtMost(list.size - 1)].id)
+        }
+    }
+
+    /** Load [input] into the active tab (creating its WebView on demand). */
+    fun loadInActive(url: String) {
+        val tab = currentTab() ?: return
+        tab.url = url
+        tab.savedState = null
+        tab.webView?.loadUrl(url) // if not yet attached, Activity's webViewFor() will load it
+    }
+
+    // ---- WebView provisioning + eviction ----
+
+    /** Returns the live WebView for [tab], creating + loading it if necessary. */
+    fun webViewFor(tab: TabModel): WebView {
+        var wv = tab.webView
+        if (wv == null) {
+            wv = pool.create()
+            wv.webViewClient = ArchWebViewClient(tab, this)
+            wv.webChromeClient = ArchWebChromeClient(tab, this)
+            tab.webView = wv
+            tab.pendingScrollY = tab.scrollY // restore saved scroll once, on first page finish
+            val saved = tab.savedState
+            if (saved != null) {
+                wv.restoreState(saved)
+            } else {
+                wv.loadUrl(tab.url)
+            }
+        }
+        touch(tab.id)
+        enforceCap(keep = tab.id)
+        return wv
+    }
+
+    private fun touch(id: Long) {
+        liveLru.remove(id)
+        liveLru.addLast(id)
+    }
+
+    private fun enforceCap(keep: Long) {
+        while (liveLru.size > maxLive) {
+            val evictId = liveLru.firstOrNull { it != keep } ?: break
+            tab(evictId)?.let { destroyWebView(it, save = true) }
+        }
+    }
+
+    private fun destroyWebView(tab: TabModel, save: Boolean) {
+        val wv = tab.webView ?: return
+        if (save) {
+            val b = Bundle()
+            wv.saveState(b)
+            tab.savedState = b
+            tab.scrollY = wv.scrollY
+            persist(tab)
+        }
+        wv.stopLoading()
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.removeAllViews()
+        wv.destroy()
+        tab.webView = null
+        liveLru.remove(tab.id)
+    }
+
+    // ---- memory pressure ----
+
+    /** TRIM_MEMORY_UI_HIDDEN: persist active scroll, destroy every inactive renderer. */
+    fun onBackgrounded() {
+        val active = _activeId.value
+        _tabs.value.forEach { t ->
+            if (t.id == active) {
+                t.webView?.let { t.scrollY = it.scrollY }
+                persist(t)
+            } else if (t.isLive) {
+                destroyWebView(t, save = true)
+            }
+        }
+    }
+
+    fun trimToActive() {
+        val active = _activeId.value
+        _tabs.value.forEach { if (it.id != active && it.isLive) destroyWebView(it, save = true) }
+    }
+
+    /** Called from the Activity's onDestroy(isFinishing): drop everything, release the delegate. */
+    fun destroyAll() {
+        delegate = null
+        _tabs.value.forEach { if (it.isLive) destroyWebView(it, save = true) }
+        liveLru.clear()
+    }
+
+    private fun persist(tab: TabModel) {
+        val id = tab.id
+        val url = tab.url
+        val title = tab.title
+        val scrollY = tab.scrollY
+        scope.launch(Dispatchers.IO) { db.updateTab(id, url, title, scrollY) }
+    }
+
+    // ---- WebCallbacks ----
+
+    override fun progress(tab: TabModel, progress: Int) {
+        delegate?.onProgress(tab.id, progress)
+    }
+
+    override fun started(tab: TabModel, url: String) {
+        delegate?.onUrlChanged(tab.id, url)
+    }
+
+    override fun finished(tab: TabModel, url: String, title: String?) {
+        if (!title.isNullOrEmpty()) tab.title = title
+        // One-shot scroll restore for a tab we just re-created; never on in-tab navigation.
+        val restoreY = tab.pendingScrollY
+        if (restoreY > 0) {
+            tab.pendingScrollY = 0
+            tab.webView?.let { wv -> wv.post { wv.scrollTo(0, restoreY) } }
+        }
+        delegate?.onUrlChanged(tab.id, url)
+        delegate?.onTabMetaChanged()
+        if (url.startsWith("http")) {
+            val label = if (title.isNullOrEmpty()) url else title
+            val sy = tab.scrollY
+            scope.launch(Dispatchers.IO) {
+                db.addHistory(url, label, System.currentTimeMillis())
+                db.updateTab(tab.id, url, label, sy)
+            }
+        }
+    }
+
+    override fun title(tab: TabModel, title: String?) {
+        delegate?.onTabMetaChanged()
+    }
+
+    override fun openExternal(uri: Uri): Boolean = delegate?.openExternal(uri) ?: false
+
+    companion object {
+        const val HOME = "about:blank"
+    }
+}
