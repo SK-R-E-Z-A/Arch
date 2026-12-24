@@ -3,6 +3,8 @@
     <item android:id="@+id/action_new_tab" android:title="@string/action_new_tab" />
     <item android:id="@+id/action_reload" android:title="@string/action_reload" />
     <item android:id="@+id/action_bookmark" android:title="@string/action_bookmark" />
+    <item android:id="@+id/action_bookmarks" android:title="@string/bookmarks" />
+    <item android:id="@+id/action_history" android:title="@string/history" />
     <item android:id="@+id/action_share" android:title="@string/action_share" />
     <item android:id="@+id/action_copy" android:title="@string/action_copy" />
 </menu>

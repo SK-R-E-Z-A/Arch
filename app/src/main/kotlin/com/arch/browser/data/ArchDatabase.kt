@@ -141,7 +141,25 @@ class ArchDatabase(context: Context) :
         if (updated == 0) writableDatabase.insert("history", null, v)
     }
 
+    /** Newest first, optionally filtered by a substring of the title or URL. */
+    fun history(query: String = ""): List<PageRecord> = pages("history", "updated_at", query)
+
+    fun deleteHistory(id: Long) {
+        writableDatabase.delete("history", "_id=?", arrayOf(id.toString()))
+    }
+
+    fun clearHistory() {
+        writableDatabase.delete("history", null, null)
+    }
+
     // ---- bookmarks ----
+
+    fun bookmarks(query: String = ""): List<PageRecord> = pages("bookmarks", "created_at", query)
+
+    fun renameBookmark(id: Long, title: String) {
+        val v = ContentValues().apply { put("title", title) }
+        writableDatabase.update("bookmarks", v, "_id=?", arrayOf(id.toString()))
+    }
 
     fun isBookmarked(url: String): Boolean {
         readableDatabase.rawQuery("SELECT 1 FROM bookmarks WHERE url=? LIMIT 1", arrayOf(url)).use { c ->
@@ -160,6 +178,23 @@ class ArchDatabase(context: Context) :
 
     fun removeBookmark(url: String) {
         writableDatabase.delete("bookmarks", "url=?", arrayOf(url))
+    }
+
+    // ponytail: newest 1000 rows; search still reaches older ones. Add paging if that ever pinches.
+    private fun pages(table: String, timeColumn: String, query: String): List<PageRecord> {
+        val like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        val out = ArrayList<PageRecord>()
+        readableDatabase.rawQuery(
+            "SELECT _id,url,title,$timeColumn FROM $table " +
+                "WHERE title LIKE ?1 ESCAPE '\\' OR url LIKE ?1 ESCAPE '\\' " +
+                "ORDER BY $timeColumn DESC,_id DESC LIMIT 1000",
+            arrayOf(like)
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(PageRecord(c.getLong(0), c.getString(1), c.getString(2) ?: "", c.getLong(3)))
+            }
+        }
+        return out
     }
 
     companion object {

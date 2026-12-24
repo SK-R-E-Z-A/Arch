@@ -11,7 +11,23 @@
     <string name="home_tagline">Fast. Private. Yours.</string>
     <string name="action_new_tab">New tab</string>
     <string name="action_reload">Reload</string>
-    <string name="action_bookmark">Bookmark</string>
+    <string name="action_bookmark">Add bookmark</string>
+    <string name="action_unbookmark">Remove bookmark</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="history">History</string>
+    <string name="search_bookmarks">Search bookmarks</string>
+    <string name="search_history">Search history</string>
+    <string name="library_empty">Nothing here yet</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="older">Older</string>
+    <string name="open_new_tab">Open in new tab</string>
+    <string name="edit_title">Edit title</string>
+    <string name="delete">Delete</string>
+    <string name="save">Save</string>
+    <string name="clear">Clear</string>
+    <string name="clear_history">Clear all history</string>
+    <string name="clear_history_message">This deletes every visited page from history. It can\'t be undone.</string>
     <string name="action_share">Share</string>
     <string name="action_copy">Copy link</string>
 </resources>

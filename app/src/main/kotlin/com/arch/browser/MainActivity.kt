@@ -15,6 +15,7 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.ViewCompat
@@ -31,7 +32,9 @@ import com.arch.browser.tab.WebViewPool
 import com.arch.browser.ui.TabAdapter
 import com.arch.browser.util.ServiceLocator
 import com.arch.browser.util.UrlUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
@@ -41,6 +44,16 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     private var attachedTabId = -1L
     private var started = false
+
+    private val library = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val url = it.data?.getStringExtra(LibraryActivity.EXTRA_URL) ?: return@registerForActivityResult
+        when {
+            // Process was killed behind the library: let deferredInit() open it like a cold link.
+            !started -> intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            it.data?.getBooleanExtra(LibraryActivity.EXTRA_NEW_TAB, false) == true -> tabs.newTab(url)
+            else -> tabs.loadInActive(url)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -185,13 +198,26 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private fun showMenu(anchor: View) {
         val wv = currentWebView()
         val url = tabs.currentTab()?.url.orEmpty()
+        lifecycleScope.launch {
+            val bookmarked = withContext(Dispatchers.IO) { ServiceLocator.database.isBookmarked(url) }
+            showMenu(anchor, wv, url, bookmarked)
+        }
+    }
+
+    private fun showMenu(anchor: View, wv: WebView?, url: String, bookmarked: Boolean) {
         PopupMenu(this, anchor, Gravity.END).apply {
             menuInflater.inflate(R.menu.menu_main, menu)
+            menu.findItem(R.id.action_bookmark).apply {
+                isVisible = url.startsWith("http")
+                if (bookmarked) setTitle(R.string.action_unbookmark)
+            }
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     R.id.action_new_tab -> tabs.newTab()
                     R.id.action_reload -> wv?.reload()
                     R.id.action_bookmark -> toggleBookmark(url, tabs.currentTab()?.title.orEmpty())
+                    R.id.action_bookmarks -> library.launch(LibraryActivity.intent(this@MainActivity, history = false))
+                    R.id.action_history -> library.launch(LibraryActivity.intent(this@MainActivity, history = true))
                     R.id.action_share -> shareUrl(url)
                     R.id.action_copy -> copyUrl(url)
                     else -> return@setOnMenuItemClickListener false
@@ -207,7 +233,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         lifecycleScope.launch {
             val db = ServiceLocator.database
             val now = System.currentTimeMillis()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 if (db.isBookmarked(url)) db.removeBookmark(url) else db.addBookmark(url, title, now)
             }
         }

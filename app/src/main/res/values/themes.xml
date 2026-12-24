@@ -6,6 +6,9 @@
         <item name="colorPrimaryDark">@color/true_black</item>
         <item name="colorAccent">@color/crimson</item>
 
+        <!-- Dialogs and popup menus -->
+        <item name="colorBackgroundFloating">@color/surface</item>
+
         <item name="android:colorBackground">@color/background</item>
         <item name="android:windowBackground">@color/background</item>
 
