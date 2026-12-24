@@ -10,31 +10,28 @@ Chromium, no Flutter/RN, zero `lib/*.so`). Red-on-OLED-black. Zero telemetry.
 
 ## Build & install
 
-> This machine has JDK 17 but **no Android SDK / Gradle**, so the APK was **not compiled here**.
-> Build it on a machine with Android Studio (the SDK + Gradle come with it).
+Needs JDK 17 and an Android SDK (`sdk.dir` in `local.properties`, or `ANDROID_HOME`).
 
-**Android Studio (recommended)**
-1. Open the `ArchBrowser/` folder. On first sync, Studio completes the Gradle wrapper
-   and downloads the SDK packages it needs.
-2. Run ▶ on the `app` configuration, or **Build → Build APK(s)**.
-
-**Command line** (needs `ANDROID_HOME`/`local.properties` pointing at an SDK, plus the
-wrapper JAR — see note):
 ```
-cd ArchBrowser
-./gradlew assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease    # requires a signing config
-```
-
-Install to a connected phone (this machine already has `adb` via scrcpy):
-```
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest    # JVM tests, no device needed
+./gradlew assembleRelease      # signed if a key is configured (below), otherwise app-release-unsigned.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### Note on the Gradle wrapper JAR
-`gradle/wrapper/gradle-wrapper.jar` is the one binary not included (it can't be authored
-as text). Android Studio adds it automatically on first sync. To generate it from a shell
-instead, run once with a system Gradle: `gradle wrapper --gradle-version 8.9`.
+### Release signing
+Create a key once, **outside the repo**, and back it up: an app can only be updated with the same key.
+```
+keytool -genkeypair -v -keystore "$HOME/arch-release.jks" -alias arch -keyalg RSA -keysize 4096 -validity 10000
+```
+Then add these to `local.properties` (gitignored), or set the environment variables
+`ARCH_STORE_FILE`, `ARCH_STORE_PASSWORD`, `ARCH_KEY_ALIAS`, `ARCH_KEY_PASSWORD`:
+```
+release.storeFile=C:/Users/you/arch-release.jks
+release.storePassword=...
+release.keyAlias=arch
+release.keyPassword=...
+```
 
 ## Architecture
 
@@ -42,19 +39,26 @@ instead, run once with a system Gradle: `gradle wrapper --gradle-version 8.9`.
 |---|---|---|
 | Zero-bloat start | `ArchApplication` | `onCreate()` only registers the service locator; all heavy work deferred past the first frame in `MainActivity.deferredInit()`. |
 | Low-RAM tabs | `tab/TabManager`, `tab/WebViewPool` | ≤1 live WebView (≤2 on high-RAM). Inactive tabs are `saveState()`-serialized + `destroy()`-ed; URL/scroll persisted to SQLite. `onTrimMemory(UI_HIDDEN)` destroys inactive renderers. |
-| Ad/tracker blocking | `engine/ContentBlocker` | Memory-mapped sorted FNV-1a hash table (`assets/blocklist.bin`, kept uncompressed). Binary-search match in `shouldInterceptRequest`; ~0 ART heap. Rebuild via `tools/BlockListGen.java`. |
+| Ad/tracker blocking | `engine/ContentBlocker` | Memory-mapped sorted FNV-1a hash table (`assets/blocklist.bin`, kept uncompressed). Binary-search match in `shouldInterceptRequest`; ~0 ART heap. Never blocks a page load or a site's own host. Rebuild via `tools/BlockListGen.java`. |
 | Storage | `data/ArchDatabase` | SQLite **WAL**, `synchronous=NORMAL`, indexed `tabs`/`history`/`bookmarks`/`site_settings`. |
-| Security | `res/xml/network_security_config.xml`, manifest, `res/xml/*`, `MainActivity.openExternal` | Cleartext **off**; user CAs trusted in **debug only**; FileProvider limited to `cache-path`; no global JS bridge; external `intent:` URLs sanitized against redirection (CWE-926); cloud backup excludes browsing history (prefs only). |
+| Security | `res/xml/network_security_config.xml`, manifest, `res/xml/*`, `MainActivity.openExternal` | `http://` pages **blocked by the app** until approved per host per session (`TabManager.mayLoad`; the platform flag has to allow cleartext for that to be possible); mixed content never allowed; bad certificates never bypassed; user CAs trusted in **debug only**; FileProvider limited to `cache-path`; no global JS bridge; external `intent:` URLs sanitized against redirection (CWE-926); cloud backup excludes browsing history (prefs only). |
 | Build | `app/build.gradle.kts`, `gradle.properties` | R8 full mode, `isShrinkResources`, `baseline-prof.txt` + ProfileInstaller. |
 
 ## Known v1 gaps (intentional, documented)
-- No file-upload (`<input type=file>`) chooser, no custom download UI yet.
-- History/bookmarks are recorded but have no dedicated list screen yet.
+- `blob:` and `data:` downloads aren't supported (DownloadManager can't fetch them).
+- On Android 8-9 downloads go to the app's own folder, which needs no storage permission.
+- A 307/308 redirect of a form POST from https to http is caught only after the request was sent.
 - WebView navigation back-stack survives tab switches/trims (saved Bundle) but not a full
   process death (only URL + scroll are persisted to disk there).
 - `cacheMode` is `LOAD_DEFAULT`, **not** the requested `LOAD_CACHE_ELSE_NETWORK` — the latter
   serves stale pages and breaks logins; WebView's BFCache already gives instant back/forward.
   Flip it in `WebViewPool.create()` if you want the original behavior.
+
+## Blocklist sources
+`tools/lists/adaway.txt`: [AdAway](https://github.com/AdAway/adaway.github.io), CC BY 3.0.
+`tools/lists/stevenblack.txt`: [StevenBlack/hosts](https://github.com/StevenBlack/hosts), MIT.
+Both taken unmodified at StevenBlack/hosts commit `8066d290`; compiled together with `tools/blocklist_domains.txt`,
+minus `tools/allowlist_domains.txt`.
 
 ## Icons
 Generated from `../arch logo.jpeg` via JDK ImageIO into adaptive foreground/monochrome

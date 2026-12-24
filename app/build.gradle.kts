@@ -1,7 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Release signing comes from local.properties (gitignored) or the environment, never from git.
+// Without it, assembleRelease still works and produces an unsigned APK. See README.
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun signing(key: String, env: String): String? =
+    localProperties.getProperty("release.$key") ?: providers.environmentVariable(env).orNull
 
 android {
     namespace = "com.arch.browser"
@@ -21,8 +31,20 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        signing("storeFile", "ARCH_STORE_FILE")?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = signing("storePassword", "ARCH_STORE_PASSWORD")
+                keyAlias = signing("keyAlias", "ARCH_KEY_ALIAS")
+                keyPassword = signing("keyPassword", "ARCH_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
