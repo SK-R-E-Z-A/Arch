@@ -36,6 +36,12 @@
     <string name="download_failed">Download failed: %1$s</string>
     <string name="download_unsupported">This file can\'t be downloaded</string>
     <string name="no_app">No app can open this</string>
+    <string name="insecure_title">Not secure</string>
+    <string name="insecure_message">%1$s uses an unencrypted HTTP connection. Others on the network can read or change what you see and send.</string>
+    <string name="insecure_failed_message">Arch couldn\'t open a secure connection to %1$s. The site may only support unencrypted HTTP, or someone may be interfering with your connection.\n\nIf you open it over HTTP, others on the network can read or change what you see and send.</string>
+    <string name="insecure_open">Open anyway for this session</string>
+    <string name="insecure_back">Go back</string>
+    <string name="insecure_download">Blocked an unencrypted download</string>
     <string name="action_share">Share</string>
     <string name="action_copy">Copy link</string>
 </resources>

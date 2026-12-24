@@ -21,6 +21,7 @@ import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
@@ -73,6 +74,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         fileResult?.onReceiveValue(if (it.resultCode == RESULT_OK) pickedUris(it.data) else null)
         fileResult = null
     }
+
+    private var insecureDialog: AlertDialog? = null
 
     private val hideSnackbar = Runnable { binding.snackbar.visibility = View.GONE }
 
@@ -331,7 +334,24 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         if (isSheetOpen()) refreshSheet()
     }
 
+    override fun onInsecure(tabId: Long, httpUrl: Uri, secureFailed: Boolean) {
+        // One blocked load can be reported by several WebView callbacks; ask once.
+        if (isFinishing || insecureDialog?.isShowing == true) return
+        val message = if (secureFailed) R.string.insecure_failed_message else R.string.insecure_message
+        insecureDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.insecure_title)
+            .setMessage(getString(message, httpUrl.host.orEmpty()))
+            .setPositiveButton(R.string.insecure_back) { d, _ -> d.cancel() }
+            .setNegativeButton(R.string.insecure_open) { _, _ -> tabs.openInsecure(tabId, httpUrl) }
+            .setOnCancelListener { tabs.declineInsecure(tabId, httpUrl, secureFailed) }
+            .show()
+    }
+
     override fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+        if (!tabs.mayLoad(Uri.parse(url))) {
+            showSnackbar(getString(R.string.insecure_download))
+            return
+        }
         val name = downloader.start(url, userAgent, contentDisposition, mimeType)
         showSnackbar(
             if (name == null) getString(R.string.download_unsupported)
@@ -465,6 +485,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     override fun onDestroy() {
         if (started) unregisterReceiver(downloadDone)
         fileResult?.onReceiveValue(null)
+        insecureDialog?.dismiss()
         binding.webContainer.removeAllViews() // detach the live WebView from the dying window
         if (isFinishing) tabs.destroyAll()
         super.onDestroy()

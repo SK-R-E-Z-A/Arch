@@ -43,6 +43,8 @@ class WebViewPool(private val appContext: Context) {
             allowFileAccessFromFileURLs = false
             @Suppress("DEPRECATION")
             allowUniversalAccessFromFileURLs = false
+            // Load-bearing: this is what keeps http:// subresources off https pages.
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             @Suppress("DEPRECATION")

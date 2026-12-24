@@ -1,6 +1,10 @@
 package com.arch.browser.engine
 
 import android.graphics.Bitmap
+import android.net.Uri
+import android.net.http.SslError
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -9,16 +13,33 @@ import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebCallbacks
 import java.io.ByteArrayInputStream
 
-/** Per-tab client: ad/tracker interception + navigation + external-scheme routing. */
+/**
+ * Per-tab client: ad/tracker interception, navigation, external-scheme routing and the http:// gate.
+ *
+ * No single WebView callback sees every main-frame load, so the gate sits in three:
+ * shouldInterceptRequest (loadUrl, back/forward, POST), shouldOverrideUrlLoading (links and
+ * redirects) and onPageStarted (backstop).
+ * ponytail: a 307/308 redirect of a POST from https to http is only caught by the backstop, after
+ * the request went out. WebView exposes no earlier hook.
+ */
 class ArchWebViewClient(
     private val tab: TabModel,
     private val cb: WebCallbacks,
 ) : WebViewClient() {
 
+    /** Host of the main-frame load in progress; written on a WebView worker thread. */
+    @Volatile private var mainHost: String? = null
+
     override fun shouldInterceptRequest(
         view: WebView,
         request: WebResourceRequest,
     ): WebResourceResponse? {
+        if (request.isForMainFrame) {
+            mainHost = request.url.host
+            if (cb.mayLoad(request.url)) return null
+            cb.insecure(tab, request.url, secureFailed = false)
+            return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))
+        }
         if (cb.blocker.isBlocked(request.url.host)) return blockedResponse()
         return null
     }
@@ -27,13 +48,45 @@ class ArchWebViewClient(
         view: WebView,
         request: WebResourceRequest,
     ): Boolean {
+        if (request.isForMainFrame) {
+            if (!cb.mayLoad(request.url)) {
+                cb.insecure(tab, request.url, secureFailed = false)
+                return true
+            }
+            mainHost = request.url.host
+        }
         return when (request.url.scheme?.lowercase()) {
             "http", "https", "about", "data", "javascript" -> false // WebView handles it
             else -> cb.openExternal(request.url)                    // intent:, tel:, mailto:, market:, …
         }
     }
 
+    /** Never proceeds past a bad certificate; at most offers the plain-http version. */
+    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        handler.cancel()
+        offerHttp(Uri.parse(error.url))
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        // ERROR_CONNECT: http-only servers usually have nothing listening on the https port.
+        if (request.isForMainFrame &&
+            (error.errorCode == ERROR_FAILED_SSL_HANDSHAKE || error.errorCode == ERROR_CONNECT)
+        ) {
+            offerHttp(request.url)
+        }
+    }
+
+    private fun offerHttp(url: Uri) {
+        if (url.scheme != "https" || url.port != -1 || url.host != mainHost) return
+        cb.insecure(tab, url.buildUpon().scheme("http").build(), secureFailed = true)
+    }
+
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        val uri = Uri.parse(url)
+        if (!cb.mayLoad(uri)) {
+            view.stopLoading()
+            cb.insecure(tab, uri, secureFailed = false)
+        }
         tab.url = url
         cb.started(tab, url)
     }
@@ -44,9 +97,5 @@ class ArchWebViewClient(
     }
 
     private fun blockedResponse(): WebResourceResponse =
-        WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(EMPTY))
-
-    companion object {
-        private val EMPTY = ByteArray(0)
-    }
+        WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 }

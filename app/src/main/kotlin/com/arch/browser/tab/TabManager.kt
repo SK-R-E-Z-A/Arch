@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Owns the tab list and every live WebView, and enforces the low-RAM policy:
@@ -51,6 +52,9 @@ class TabManager(
 
     /** LRU of tab ids that currently hold a live WebView (most-recent at the end). */
     private val liveLru = ArrayDeque<Long>()
+
+    /** Hosts the user chose to open over plain http. Memory only, so it ends with the session. */
+    private val httpHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     // ---- lifecycle / restore ----
 
@@ -137,6 +141,41 @@ class TabManager(
         tab.webView?.loadUrl(url) // if not yet attached, Activity's webViewFor() will load it
     }
 
+    // ---- http:// gate ----
+
+    override fun mayLoad(url: Uri): Boolean =
+        !url.scheme.equals("http", ignoreCase = true) || url.host?.let { it.lowercase() in httpHosts } == true
+
+    override fun insecure(tab: TabModel, httpUrl: Uri, secureFailed: Boolean) {
+        scope.launch { delegate?.onInsecure(tab.id, httpUrl, secureFailed) }
+    }
+
+    /** "Open anyway": allow this host over http until the session ends, and load it. */
+    fun openInsecure(id: Long, httpUrl: Uri) {
+        val tab = tab(id) ?: return
+        httpUrl.host?.let { httpHosts.add(it.lowercase()) }
+        tab.url = httpUrl.toString()
+        tab.savedState = null
+        tab.webView?.loadUrl(tab.url)
+    }
+
+    /** "Go back": leave the blocked page if the tab is on it; stay put if a link was refused. */
+    fun declineInsecure(id: Long, httpUrl: Uri, secureFailed: Boolean) {
+        val tab = tab(id) ?: return
+        val wv = tab.webView ?: return
+        val current = wv.url?.let(Uri::parse)
+        val onBlockedPage = current == null || !mayLoad(current) ||
+            (secureFailed && current.host == httpUrl.host)
+        if (!onBlockedPage) return
+        if (wv.canGoBack()) {
+            wv.goBack()
+        } else {
+            tab.url = HOME
+            wv.loadUrl(HOME)
+            delegate?.onUrlChanged(id, HOME)
+        }
+    }
+
     // ---- WebView provisioning + eviction ----
 
     /** Returns the live WebView for [tab], creating + loading it if necessary. */
@@ -217,6 +256,7 @@ class TabManager(
         delegate = null
         _tabs.value.forEach { if (it.isLive) destroyWebView(it, save = true) }
         liveLru.clear()
+        httpHosts.clear()
     }
 
     private fun persist(tab: TabModel) {
@@ -247,7 +287,7 @@ class TabManager(
         }
         delegate?.onUrlChanged(tab.id, url)
         delegate?.onTabMetaChanged()
-        if (url.startsWith("http")) {
+        if (url.startsWith("http") && mayLoad(Uri.parse(url))) {
             val label = if (title.isNullOrEmpty()) url else title
             val sy = tab.scrollY
             scope.launch(Dispatchers.IO) {

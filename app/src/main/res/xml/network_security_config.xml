@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Release: no cleartext, system CAs only (no user-installed CAs). -->
-    <base-config cleartextTrafficPermitted="false">
+    <!-- System CAs only (no user-installed CAs).
+         Cleartext is permitted here ONLY because the platform has no runtime or per-site switch,
+         and "Open anyway" needs one. Arch itself still blocks http:// by default:
+         see TabManager.mayLoad() and ArchWebViewClient. Do not add another HTTP client to this
+         app without routing it through that check. -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
