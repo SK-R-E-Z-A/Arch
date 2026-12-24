@@ -1,7 +1,7 @@
 # Arch base blocklist — well-known ad/tracker hosts. Conservative on purpose
 # (no first-party CDNs, no comment/login providers). Matching blocks the listed
 # host AND any subdomain, so base domains like "doubleclick.net" cover all of it.
-# Rebuild blocklist.bin after editing:  java BlockListGen blocklist_domains.txt ../app/src/main/assets/blocklist.bin
+# Rebuild blocklist.bin after editing: see the command in BlockListGen.java
 
 # --- Google ads / analytics (specific hosts; never the bare google.com) ---
 doubleclick.net

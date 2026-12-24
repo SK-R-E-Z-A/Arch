@@ -1,0 +1,49 @@
+# Hosts that must never be blocked. BlockListGen drops any blocklist entry that would match one of
+# these (the host itself or a parent of it), so a bad upstream entry can't break major sites.
+# Specific ad hosts below these (ads.google.com, …) stay blocked.
+
+# Search, sign-in and payments
+duckduckgo.com
+google.com
+accounts.google.com
+smartlock.google.com
+apple.com
+appleid.apple.com
+login.microsoftonline.com
+login.live.com
+github.com
+paypal.com
+www.paypal.com
+js.stripe.com
+www.recaptcha.net
+hcaptcha.com
+challenges.cloudflare.com
+
+# Shared CDNs and APIs
+fonts.googleapis.com
+ajax.googleapis.com
+fonts.gstatic.com
+www.gstatic.com
+cdnjs.cloudflare.com
+cdn.jsdelivr.net
+unpkg.com
+code.jquery.com
+cloudfront.net
+fbcdn.net
+
+# Major sites
+youtube.com
+www.youtube.com
+i.ytimg.com
+facebook.com
+www.facebook.com
+instagram.com
+www.instagram.com
+x.com
+twitter.com
+www.linkedin.com
+www.reddit.com
+www.amazon.com
+en.wikipedia.org
+www.netflix.com
+open.spotify.com

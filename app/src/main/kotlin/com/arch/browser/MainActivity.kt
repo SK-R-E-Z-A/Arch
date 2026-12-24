@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         ViewCompat.requestApplyInsets(binding.root)
 
         WebViewPool.configureStatics()
+        lifecycleScope.launch(Dispatchers.IO) { ServiceLocator.contentBlocker.ensureLoaded() }
 
         tabAdapter = TabAdapter(
             items = emptyList(),

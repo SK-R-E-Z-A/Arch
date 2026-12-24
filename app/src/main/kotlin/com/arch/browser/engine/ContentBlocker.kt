@@ -24,7 +24,8 @@ class ContentBlocker(private val context: Context) {
     @Volatile private var count: Int = 0
     @Volatile private var loaded = false
 
-    private fun ensureLoaded() {
+    /** Map the table. Blocking; call off the main thread. [isBlocked] does it on demand otherwise. */
+    fun ensureLoaded() {
         if (loaded) return
         synchronized(this) {
             if (loaded) return

@@ -40,7 +40,8 @@ class ArchWebViewClient(
             cb.insecure(tab, request.url, secureFailed = false)
             return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
-        if (cb.blocker.isBlocked(request.url.host)) return blockedResponse()
+        // A site's own host is never an ad on that site: visiting segment.com has to work.
+        if (request.url.host != mainHost && cb.blocker.isBlocked(request.url.host)) return blockedResponse()
         return null
     }
 
@@ -97,5 +98,5 @@ class ArchWebViewClient(
     }
 
     private fun blockedResponse(): WebResourceResponse =
-        WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+        WebResourceResponse("text/plain", "utf-8", null)
 }
