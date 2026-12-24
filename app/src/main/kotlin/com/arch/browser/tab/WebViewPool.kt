@@ -3,6 +3,7 @@ package com.arch.browser.tab
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.WebSettingsCompat
@@ -52,7 +53,10 @@ class WebViewPool(private val appContext: Context) {
             safeBrowsingEnabled = true
             userAgentString = userAgentString.replace("; wv", "")
         }
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Not via WebSettingsCompat: on 13+ it throws if the installed WebView is outdated.
+            wv.settings.isAlgorithmicDarkeningAllowed = true
+        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, true)
         }
         wv.isScrollbarFadingEnabled = true
