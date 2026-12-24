@@ -28,6 +28,14 @@
     <string name="clear">Clear</string>
     <string name="clear_history">Clear all history</string>
     <string name="clear_history_message">This deletes every visited page from history. It can\'t be undone.</string>
+    <string name="bookmark_added">Bookmark added</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="open">Open</string>
+    <string name="download_started">Downloading %1$s</string>
+    <string name="download_done">Downloaded %1$s</string>
+    <string name="download_failed">Download failed: %1$s</string>
+    <string name="download_unsupported">This file can\'t be downloaded</string>
+    <string name="no_app">No app can open this</string>
     <string name="action_share">Share</string>
     <string name="action_copy">Copy link</string>
 </resources>

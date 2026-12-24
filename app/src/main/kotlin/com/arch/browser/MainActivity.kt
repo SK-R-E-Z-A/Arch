@@ -1,10 +1,13 @@
 package com.arch.browser
 
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -12,12 +15,15 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -25,6 +31,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.arch.browser.databinding.ActivityMainBinding
+import com.arch.browser.engine.Downloader
 import com.arch.browser.tab.BrowserUiDelegate
 import com.arch.browser.tab.TabManager
 import com.arch.browser.tab.TabModel
@@ -54,6 +61,20 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             else -> tabs.loadInActive(url)
         }
     }
+
+    private val downloader by lazy { Downloader(this) }
+    private val downloadDone = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) =
+            onDownloadFinished(intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L))
+    }
+
+    private var fileResult: ValueCallback<Array<Uri>>? = null
+    private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        fileResult?.onReceiveValue(if (it.resultCode == RESULT_OK) pickedUris(it.data) else null)
+        fileResult = null
+    }
+
+    private val hideSnackbar = Runnable { binding.snackbar.visibility = View.GONE }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,6 +109,14 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         )
         binding.rvTabs.layoutManager = LinearLayoutManager(this)
         binding.rvTabs.adapter = tabAdapter
+
+        // Exported because DownloadManager broadcasts from its own process; ids are checked against ours.
+        ContextCompat.registerReceiver(
+            this,
+            downloadDone,
+            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
 
         tabs.delegate = this
         observeState()
@@ -233,9 +262,12 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         lifecycleScope.launch {
             val db = ServiceLocator.database
             val now = System.currentTimeMillis()
-            withContext(Dispatchers.IO) {
-                if (db.isBookmarked(url)) db.removeBookmark(url) else db.addBookmark(url, title, now)
+            val added = withContext(Dispatchers.IO) {
+                val add = !db.isBookmarked(url)
+                if (add) db.addBookmark(url, title, now) else db.removeBookmark(url)
+                add
             }
+            showSnackbar(getString(if (added) R.string.bookmark_added else R.string.bookmark_removed))
         }
     }
 
@@ -299,6 +331,81 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         if (isSheetOpen()) refreshSheet()
     }
 
+    override fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+        val name = downloader.start(url, userAgent, contentDisposition, mimeType)
+        showSnackbar(
+            if (name == null) getString(R.string.download_unsupported)
+            else getString(R.string.download_started, name)
+        )
+    }
+
+    private fun onDownloadFinished(id: Long) {
+        val name = downloader.finish(id) ?: return
+        lifecycleScope.launch {
+            val view = withContext(Dispatchers.IO) { downloader.openIntent(id) }
+            if (view == null) {
+                showSnackbar(getString(R.string.download_failed, name))
+            } else {
+                showSnackbar(getString(R.string.download_done, name)) {
+                    try {
+                        startActivity(view)
+                    } catch (e: Exception) { // no viewer for this type
+                        showSnackbar(getString(R.string.no_app))
+                    }
+                }
+            }
+        }
+    }
+
+    override fun chooseFiles(
+        result: ValueCallback<Array<Uri>>,
+        params: WebChromeClient.FileChooserParams,
+    ): Boolean {
+        fileResult?.onReceiveValue(null) // the page must get an answer for every request
+        fileResult = result
+        // The picker takes MIME types only; for extensions or several types show everything.
+        val type = params.acceptTypes.singleOrNull()?.takeIf { '/' in it } ?: "*/*"
+        val pick = Intent(Intent.ACTION_GET_CONTENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(type)
+            .putExtra(
+                Intent.EXTRA_ALLOW_MULTIPLE,
+                params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE,
+            )
+        return try {
+            filePicker.launch(pick)
+            true
+        } catch (e: Exception) { // no picker installed
+            fileResult = null
+            false
+        }
+    }
+
+    /**
+     * Files the user picked. Only foreign content: URIs pass: a hostile picker app could otherwise
+     * return a file: path (or our own provider) and have the page upload Arch's private data.
+     */
+    private fun pickedUris(data: Intent?): Array<Uri>? {
+        val clip = data?.clipData
+        val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOf(data?.data)
+        return uris.filterNotNull()
+            .filter { it.scheme == "content" && it.authority != "$packageName.provider" }
+            .toTypedArray()
+            .ifEmpty { null }
+    }
+
+    private fun showSnackbar(text: String, onOpen: (() -> Unit)? = null) {
+        binding.snackbarText.text = text
+        binding.snackbarAction.visibility = if (onOpen == null) View.GONE else View.VISIBLE
+        binding.snackbarAction.setOnClickListener {
+            hideSnackbar.run()
+            onOpen?.invoke()
+        }
+        binding.snackbar.visibility = View.VISIBLE
+        binding.snackbar.removeCallbacks(hideSnackbar)
+        binding.snackbar.postDelayed(hideSnackbar, if (onOpen == null) 2500L else 8000L)
+    }
+
     override fun openExternal(uri: Uri): Boolean {
         return try {
             val intent = if (uri.scheme == "intent") {
@@ -356,6 +463,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     }
 
     override fun onDestroy() {
+        if (started) unregisterReceiver(downloadDone)
+        fileResult?.onReceiveValue(null)
         binding.webContainer.removeAllViews() // detach the live WebView from the dying window
         if (isFinishing) tabs.destroyAll()
         super.onDestroy()

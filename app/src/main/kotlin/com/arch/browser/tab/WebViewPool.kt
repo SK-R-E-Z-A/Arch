@@ -14,8 +14,7 @@ import com.arch.browser.BuildConfig
  *
  * WebViews are created with the *application* context on purpose: an inactive tab's
  * renderer can then outlive the Activity briefly without leaking it, and TabManager
- * destroys it on trim. The trade-off (no Activity-themed file chooser) is acceptable
- * for v1, which does not implement uploads.
+ * destroys it on trim. File choosers are launched by MainActivity, not by the WebView.
  */
 class WebViewPool(private val appContext: Context) {
 
@@ -40,6 +39,10 @@ class WebViewPool(private val appContext: Context) {
             // Security hardening (fixes Via's weaknesses):
             allowFileAccess = false
             allowContentAccess = false
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             @Suppress("DEPRECATION")

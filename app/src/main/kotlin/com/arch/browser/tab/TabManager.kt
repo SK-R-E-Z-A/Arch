@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import com.arch.browser.data.ArchDatabase
 import com.arch.browser.data.TabRecord
@@ -144,6 +146,9 @@ class TabManager(
             wv = pool.create()
             wv.webViewClient = ArchWebViewClient(tab, this)
             wv.webChromeClient = ArchWebChromeClient(tab, this)
+            wv.setDownloadListener { url, ua, disposition, mime, _ ->
+                delegate?.onDownload(url, ua, disposition, mime)
+            }
             tab.webView = wv
             tab.pendingScrollY = tab.scrollY // restore saved scroll once, on first page finish
             val saved = tab.savedState
@@ -255,6 +260,11 @@ class TabManager(
     override fun title(tab: TabModel, title: String?) {
         delegate?.onTabMetaChanged()
     }
+
+    override fun chooseFiles(
+        result: ValueCallback<Array<Uri>>,
+        params: WebChromeClient.FileChooserParams,
+    ): Boolean = delegate?.chooseFiles(result, params) ?: false
 
     override fun openExternal(uri: Uri): Boolean = delegate?.openExternal(uri) ?: false
 
