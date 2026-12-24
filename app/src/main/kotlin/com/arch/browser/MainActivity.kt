@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             v.setPadding(0, bars.top, 0, bars.bottom)
             insets
         }
+        // The first insets pass ran before this listener existed; ask for another.
+        ViewCompat.requestApplyInsets(binding.root)
 
         WebViewPool.configureStatics()
 

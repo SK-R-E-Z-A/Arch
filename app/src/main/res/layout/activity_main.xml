@@ -11,11 +11,16 @@
         android:orientation="vertical">
 
         <FrameLayout
-            android:id="@+id/web_container"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:background="@color/background">
+            android:layout_weight="1">
+
+            <!-- Holds only the active WebView; MainActivity clears it on every tab switch. -->
+            <FrameLayout
+                android:id="@+id/web_container"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/background" />
 
             <!-- Native home / new-tab screen, shown when the active tab is blank -->
             <LinearLayout
