@@ -1,14 +1,21 @@
 package com.arch.browser
 
+import android.os.Build
+import com.arch.browser.data.ArchDatabase
 import com.arch.browser.engine.Downloads
 import com.arch.browser.engine.PageFile
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.util.ReflectionHelpers
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class DownloadNamesTest {
@@ -50,8 +57,37 @@ class DownloadNamesTest {
         assertNull(Downloads.rangeStart(null))
     }
 
+    @Test fun `a part is not the whole file`() {
+        assertEquals(100_000_000L, Downloads.totalSize("bytes 10000000-10999999/100000000", 10_000_000, 1_000_000))
+        assertEquals(200L, Downloads.totalSize("bytes 100-199/*", 100, 100)) // size unknown: the best guess
+        assertEquals(200L, Downloads.totalSize(null, 0, 200))
+        assertEquals(-1L, Downloads.totalSize(null, 0, -1))
+    }
+
     @Test fun `stored states keep their numbers`() {
         assertEquals(listOf("RUNNING", "PAUSED", "FAILED", "DONE", "WAITING"), Downloads.State.entries.map { it.name })
+    }
+
+    @Test fun `a new download never takes the path of a listed one`() {
+        val sdk = Build.VERSION.SDK_INT
+        val app = RuntimeEnvironment.getApplication()
+        val db = ArchDatabase(app)
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 28) // plain files, as on Android 8-9
+        try {
+            val second = runBlocking {
+                val downloads = Downloads(app, db, this) { true }
+                val first = downloads.save("report.pdf", "application/pdf", false) { it.write(1) }!!
+                assertTrue(File(first.target).delete()) // by a file manager, or after a failure
+                val second = downloads.save("report.pdf", "application/pdf", false) { it.write(2) }!!
+                assertNotEquals(first.target, second.target)
+                downloads.remove(first.id, file = true)
+                second
+            } // waits for remove()
+            assertTrue(File(second.target).exists())
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", sdk)
+            db.close()
+        }
     }
 
     @Test fun `a blob belongs to the page that made it`() {

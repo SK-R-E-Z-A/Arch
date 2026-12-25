@@ -279,7 +279,8 @@ class Downloads(
         var item = find(id) ?: throw CancellationException()
         val size = size(item)
         if (size < item.done || size < 0) { // deleted by the user, expired (Android drops unfinished files after a week), or cut short
-            val target = if (size < 0) newTarget(item.name, item.mime) else item.target
+            // Let go of the old path first, or newTarget() would count this item's own as taken.
+            val target = if (size < 0) { set(id) { it.copy(target = "") }; newTarget(item.name, item.mime) } else item.target
             set(id) { it.copy(target = target, done = 0, tag = null) }
             item = find(id) ?: throw CancellationException().also { if (size < 0) deleteFile(target) }
         }
@@ -330,10 +331,10 @@ class Downloads(
             set(id) { it.copy(done = 0, tag = null) }
             throw IOException("HTTP $code")
         }
-        val length = c.contentLengthLong
-        val total = if (length >= 0) start + length else -1
+        val total = totalSize(c.getHeaderField("Content-Range").takeIf { code == 206 }, start, c.contentLengthLong)
         // Weak ETags don't promise identical bytes, so they can't be used with If-Range.
         val tag = c.getHeaderField("ETag")?.takeIf { !it.startsWith("W/") } ?: c.getHeaderField("Last-Modified")
+            ?: item.tag.takeIf { start > 0 } // the server just confirmed it by sending the part
         ParcelFileDescriptor.AutoCloseOutputStream(open(item)).use { out ->
             disk {
                 out.channel.truncate(start)
@@ -361,6 +362,7 @@ class Downloads(
             } finally {
                 set(id) { it.copy(done = done) }
             }
+            // ponytail: a server that caps each part costs a 2 s wait per part; loop without waiting if that ever matters
             if (total >= 0 && done < total) throw IOException("Connection lost")
         }
     }
@@ -387,7 +389,10 @@ class Downloads(
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: throw Refused("No storage")
         val stem = name.substringBeforeLast('.')
         val end = name.substring(stem.length)
-        return generateSequence(0) { it + 1 }.map { File(dir, if (it == 0) name else "$stem ($it)$end") }.first { it.createNewFile() }.path
+        // A listed download may still point to a file that is gone; sharing its path would let one delete the other's.
+        // Case is ignored because the shared storage ignores it too.
+        return generateSequence(0) { it + 1 }.map { File(dir, if (it == 0) name else "$stem ($it)$end") }
+            .first { file -> _items.value.none { it.target.equals(file.path, ignoreCase = true) } && file.createNewFile() }.path
     }
 
     /** Blocking. Gives a new item its id; private ones stay out of the database. */
@@ -435,6 +440,10 @@ class Downloads(
         /** First byte of "bytes 100-199/200", or null. */
         fun rangeStart(header: String?): Long? =
             header?.let { Regex("^\\s*bytes\\s+(\\d+)-", RegexOption.IGNORE_CASE).find(it) }?.groupValues?.get(1)?.toLongOrNull()
+
+        /** Size of the whole file, or -1. A 206 may stop before the end; only its Content-Range tells how much there is. */
+        fun totalSize(contentRange: String?, start: Long, length: Long): Long =
+            contentRange?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: if (length >= 0) start + length else -1L
 
         /**
          * A page, script or server may suggest a name, not a path. Invisible characters go too: with
