@@ -53,11 +53,14 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private var attachedTabId = -1L
     private var started = false
 
+    /** A link to open once deferredInit() runs. */
+    private var pendingUrl: String? = null
+
     private val library = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val url = it.data?.getStringExtra(LibraryActivity.EXTRA_URL) ?: return@registerForActivityResult
         when {
             // Process was killed behind the library: let deferredInit() open it like a cold link.
-            !started -> intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            !started -> pendingUrl = url
             it.data?.getBooleanExtra(LibraryActivity.EXTRA_NEW_TAB, false) == true -> tabs.newTab(url)
             else -> tabs.loadInActive(url)
         }
@@ -84,6 +87,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         wireChrome()
+        // A recreated Activity still carries its launch intent; don't open that link twice.
+        if (savedInstanceState == null) pendingUrl = extractUrl(intent)
         // Defer every heavy touch (WebView, DB, restore) until the first frame is drawn.
         binding.root.post { deferredInit() }
     }
@@ -125,7 +130,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         tabs.delegate = this
         observeState()
         // Fold any cold-launch URL into restore() so it runs as one coroutine (no stray tab).
-        tabs.restore(extractUrl(intent))
+        tabs.restore(pendingUrl)
     }
 
     private fun wireChrome() {
@@ -460,7 +465,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (started) extractUrl(intent)?.let { tabs.newTab(it) }
+        val url = extractUrl(intent) ?: return
+        if (started) tabs.newTab(url) else pendingUrl = url
     }
 
     /** Normalized URL from a VIEW/SEND intent, or null if there is none. */

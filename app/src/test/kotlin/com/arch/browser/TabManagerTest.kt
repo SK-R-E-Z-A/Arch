@@ -86,6 +86,22 @@ class TabManagerTest {
         assertEquals(active, reborn.activeId.value)
     }
 
+    /** Froze the app on a real phone: the second restore replaced the first one's tab. */
+    @Test fun `overlapping restores and new tabs lose nothing`() {
+        tabs.restore()
+        tabs.restore()
+        tabs.newTab("https://a.example/")
+        tabs.restore("https://b.example/")
+        waitUntil("3 tabs") { tabs.tabs.value.size == 3 }
+        assertEquals(
+            setOf("about:blank", "https://a.example/", "https://b.example/"),
+            tabs.tabs.value.map { it.url }.toSet(),
+        )
+        assertEquals(3, db.loadTabs().size)
+        tabs.tabs.value.forEach { tabs.webViewFor(it) }
+        assertEquals(2, live().size)
+    }
+
     @Test fun `http is refused until the host is approved, and only for that host and session`() {
         val tab = openLive(1)[0]
         val page = Uri.parse("http://plain.example/a")

@@ -14,6 +14,7 @@ import com.arch.browser.engine.ArchWebViewClient
 import com.arch.browser.engine.ContentBlocker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +57,9 @@ class TabManager(
     /** Hosts the user chose to open over plain http. Memory only, so it ends with the session. */
     private val httpHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Set once restore() starts. Anything that adds tabs waits for it, or restore would drop them. */
+    private var restoreJob: Job? = null
+
     // ---- lifecycle / restore ----
 
     /**
@@ -64,11 +68,12 @@ class TabManager(
      * a stray blank tab or a null active tab.
      */
     fun restore(pendingUrl: String? = null) {
-        if (_tabs.value.isNotEmpty()) {
+        // The Activity can be recreated while the first restore is still reading the DB.
+        if (restoreJob != null || _tabs.value.isNotEmpty()) {
             if (pendingUrl != null) newTab(pendingUrl) // warm start: just open it
             return
         }
-        scope.launch {
+        restoreJob = scope.launch {
             val recs = withContext(Dispatchers.IO) { db.loadTabs() }
             val models = recs.map { TabModel(it.id, it.url, it.title, it.scrollY, it.position) }.toMutableList()
             var active = recs.firstOrNull { it.active }?.id ?: recs.firstOrNull()?.id ?: -1L
@@ -97,6 +102,7 @@ class TabManager(
 
     fun newTab(url: String = HOME) {
         scope.launch {
+            restoreJob?.join()
             val position = _tabs.value.size
             val id = withContext(Dispatchers.IO) {
                 db.upsertTab(TabRecord(-1, url, "", 0, position, true))
@@ -211,6 +217,7 @@ class TabManager(
         while (liveLru.size > maxLive) {
             val evictId = liveLru.firstOrNull { it != keep } ?: break
             tab(evictId)?.let { destroyWebView(it, save = true) }
+            liveLru.remove(evictId) // even if the tab is gone, or this loop never ends
         }
     }
 

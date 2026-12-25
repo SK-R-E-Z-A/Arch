@@ -30,16 +30,15 @@ class ContentBlocker(private val context: Context) {
         synchronized(this) {
             if (loaded) return
             try {
-                val afd: AssetFileDescriptor = context.assets.openFd(ASSET)
-                FileInputStream(afd.fileDescriptor).use { fis ->
-                    val channel: FileChannel = fis.channel
+                context.assets.openFd(ASSET).use { afd: AssetFileDescriptor ->
+                    val channel: FileChannel = FileInputStream(afd.fileDescriptor).channel
                     val mapped = channel.map(
                         FileChannel.MapMode.READ_ONLY,
                         afd.startOffset,
                         afd.declaredLength
                     ).order(ByteOrder.LITTLE_ENDIAN)
-                    hashes = mapped.asLongBuffer()
                     count = (afd.declaredLength / 8L).toInt()
+                    hashes = mapped.asLongBuffer()
                 }
             } catch (e: Exception) {
                 // Asset missing or not mmap-able (e.g. got compressed): blocker disabled.
