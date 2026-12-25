@@ -80,7 +80,7 @@ class PageScripts(
     private val pages = WeakHashMap<WebView, Page>()
     private val template by lazy {
         context.assets.open("userscript.js").bufferedReader().use { it.readText() }
-            .split("__TOKEN__", "__CONFIG__", "__REQUIRES__", "__CODE__")
+            .split("__TOKEN__", "__SITES__", "__CONFIG__", "__REQUIRES__", "__CODE__")
     }
 
     /** One at a time, so that an older write can't overtake a newer one. */
@@ -146,7 +146,7 @@ class PageScripts(
                 }
                 page.listening = true
             }
-            active.forEach { put(wv, page, it.id, wrap(it, page)) }
+            active.forEach { put(wv, page, it.id, wrap(page, it.id, rest(it))) }
         } else if (page.listening) {
             WebViewCompat.removeWebMessageListener(wv, BRIDGE)
             page.listening = false
@@ -186,14 +186,20 @@ class PageScripts(
         if (prefs.pageCss.isNotBlank()) append(styleJs(prefs.pageCss, "user"))
     }
 
-    private fun wrap(s: UserScript, page: Page): String {
-        val token = page.tokens.getOrPut(s.id) {
+    private fun wrap(page: Page, id: Long, rest: String): String {
+        val token = page.tokens.getOrPut(id) {
             ByteArray(TOKEN / 2).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
         }
-        val config = JSONObject()
-            .put("id", s.id).put("noFrames", s.noFrames).put("runAt", s.runAt)
+        return template[0] + JSONObject.quote(token) + rest
+    }
+
+    /** The script's text after the token, the same for every page. Off the main thread [values] must be a copy. */
+    private fun rest(s: UserScript, values: JSONObject = s.values): String {
+        val sites = JSONObject().put("noFrames", s.noFrames)
             .put("include", JSONArray(s.include)).put("exclude", JSONArray(s.exclude))
-            .put("values", s.values)
+        val config = JSONObject()
+            .put("id", s.id).put("runAt", s.runAt)
+            .put("values", values)
             .put("resources", JSONObject(s.namedResources.associate { (n, url) -> n to s.resources.optString(url) }))
             .put(
                 "info", JSONObject().put("scriptHandler", "Arch").put(
@@ -201,8 +207,8 @@ class PageScripts(
                         .put("version", s.version).put("description", s.description)
                 )
             )
-        val (start, config1, requires, code, end) = template
-        return start + JSONObject.quote(token) + config1 + JSONObject.quote(config.toString()) +
+        val (sites0, config0, requires, code, end) = template.drop(1)
+        return sites0 + JSONObject.quote(sites.toString()) + config0 + JSONObject.quote(config.toString()) +
             requires + required(s, s.resources) + code + s.source + end
     }
 
@@ -300,17 +306,22 @@ class PageScripts(
             dirty.remove(script.id)
             // The current one: the script may have been edited meanwhile, and its values went along.
             val s = scripts.firstOrNull { it.id == script.id } ?: return@launch
+            // A copy, as pages go on changing the original on this thread. The texts in it are shared, so it is cheap.
+            val values = JSONObject(s.values, s.values.keys().asSequence().toList().toTypedArray())
+            // Megabytes, for some scripts. On `storage`, so that an older text can't come after a newer one.
+            val rest = withContext(storage) { rest(s, values) }
+            if (scripts.none { it === s }) refresh() // edited, switched off or loaded again meanwhile
             // Values are part of the installed text, so the next page needs a new one.
-            pages.entries.map { it.key to it.value }.forEach { (wv, page) ->
+            // ponytail: WebView takes the text on this thread only, one copy for each open page.
+            else pages.entries.map { it.key to it.value }.forEach { (wv, page) ->
                 val old = page.handlers[s.id] ?: return@forEach
                 val last = page.handlers[LAST]
-                put(wv, page, s.id, wrap(s, page))
+                put(wv, page, s.id, wrap(page, s.id, rest))
                 putLast(wv, page)
                 old.remove()
                 last?.remove()
             }
-            val text = s.values.toString()
-            withContext(storage) { runCatching { db.put("scripts", s.id, ContentValues().apply { put("data", text) }) } }
+            withContext(storage) { runCatching { db.put("scripts", s.id, ContentValues().apply { put("data", values.toString()) }) } }
         }
     }
 

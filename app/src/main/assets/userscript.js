@@ -1,4 +1,4 @@
-// Runs one userscript. PageScripts.wrap() fills in the four places marked with two underscores.
+// Runs one userscript. PageScripts (wrap, rest) fills in the five places marked with two underscores.
 //
 // The page shares this JavaScript world and may replace any built-in after document start, or watch
 // what is handed to one. So:
@@ -6,7 +6,8 @@
 //   `free`, so that the page runs no code of its own between this script and the bridge.
 // - The bridge only answers messages that start with this script's token. The token is a local string:
 //   it is in no object, argument or function the page can get hold of.
-// - Messages have no prototype, or a toJSON on Object.prototype could rewrite them.
+// - Messages have no prototype, or a toJSON on Object.prototype could rewrite them. Stored values are copied
+//   the same way before they become JSON.
 // - This part is strict, so f.caller and f.arguments stop here. The userscript itself is not: most
 //   expect sloppy mode. It gets the GM functions as variables, because the arguments of a sloppy
 //   function can be read by any page function that it calls.
@@ -31,26 +32,46 @@ let GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_get
   }
 
   const token = __TOKEN__;
-  const { apply, defineProperty: define } = Reflect, { stringify, parse } = JSON, { keys, getOwnPropertyDescriptor: described } = Object;
+  const { apply, defineProperty: define, getPrototypeOf: protoOf, setPrototypeOf: setProto } = Reflect, { stringify, parse } = JSON, { keys, getOwnPropertyDescriptor: described } = Object;
   const { bind, call } = Function.prototype;
   const free = f => apply(bind, call, [f]); // free(f)(self, ...args) is f.call(self, ...args), without looking up `call`
   const hasOwn = free(Object.prototype.hasOwnProperty); // Object.hasOwn is newer than the bridge
-  const cfg = parse(__CONFIG__);
-  if (cfg.noFrames && window.top !== window) return;
+  // First of all, as this runs in every frame of every page: is it the script's turn here? The rest can be megabytes.
+  const sites = parse(__SITES__);
+  if (sites.noFrames && window.top !== window) return;
   const hit = list => list.some(r => { try { return new RegExp(r).test(location.href); } catch (e) { return false; } });
-  if (!hit(cfg.include) || hit(cfg.exclude)) return;
+  if (!hit(sites.include) || hit(sites.exclude)) return;
+  const cfg = parse(__CONFIG__);
 
   const post = free(port.postMessage), codeAt = free(''.charCodeAt), hrefOf = free(described(URL.prototype, 'href').get);
   const dataOf = free(described(MessageEvent.prototype, 'data').get);
   const URLs = URL, Bytes = Uint8Array, Buffers = ArrayBuffer, decode = atob, Blobs = Blob, Promises = Promise, encode = encodeURIComponent;
   const Parser = DOMParser, parseHtml = free(DOMParser.prototype.parseFromString);
-  const { log, error: warn } = console, wait = setTimeout;
+  const { log, error: warn } = console, wait = setTimeout, then = free(Promise.prototype.then);
+  const { isArray } = Array, dates = Date.prototype, time = free(dates.getTime), iso = free(dates.toISOString), BadType = TypeError;
   const doc = `${performance.timeOrigin}`; // tells this document from the next one in the same tab
   const send = m => post(port, token + stringify(m));
   const own = (o, k) => o != null && hasOwn(o, k) ? o[k] : undefined;
+  // A copy without prototypes, or JSON.stringify would hand each object to a toJSON that the page put on one.
+  // ponytail: of all toJSON methods only Date's is honoured; a URL or a boxed string must be converted by the script.
+  const plain = v => {
+    if (typeof v === 'bigint') throw new BadType('GM_setValue: a BigInt has no JSON form');
+    if (typeof v === 'function') return undefined;
+    if (v === null || typeof v !== 'object') return v;
+    if (protoOf(v) === dates) return time(v) === time(v) ? iso(v) : null; // NaN: an invalid date
+    if (isArray(v)) {
+      const list = [];
+      setProto(list, null); // returns a boolean, not the array
+      for (let i = 0; i < v.length; i++) list[i] = plain(own(v, i)); // own: a hole reads the page's Array.prototype
+      return list;
+    }
+    const copy = { __proto__: null }, names = keys(v);
+    for (let i = 0; i < names.length; i++) copy[names[i]] = plain(v[names[i]]);
+    return copy;
+  };
   const absolute = url => hrefOf(new URLs(url, location.href));
-  const waiting = { __proto__: null }, commands = { __proto__: null }, values = { __proto__: null };
-  for (const k in cfg.values) values[k] = cfg.values[k]; // JSON texts
+  const waiting = { __proto__: null }, commands = { __proto__: null };
+  const values = { __proto__: null, ...cfg.values }; // JSON texts
   let next = 0;
 
   apply(port.addEventListener, port, ['message', e => {
@@ -68,7 +89,7 @@ let GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_get
   unsafeWindow = window;
   GM_getValue = (k, d) => { const v = values[k]; return v === undefined ? d : parse(v); };
   GM_setValue = (k, v) => {
-    const key = `${k}`, text = stringify(v);
+    const key = `${k}`, text = stringify(plain(v));
     if (text === undefined) return GM_deleteValue(key);
     values[key] = text;
     send({ __proto__: null, op: 'set', key, value: text });
@@ -80,7 +101,7 @@ let GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_get
   GM_addElement = (a, b, c) => {
     const short = typeof a === 'string', attrs = short ? b : c;
     const el = document.createElement(short ? a : b);
-    for (const k in attrs || {}) k === 'textContent' ? el.textContent = attrs[k] : el.setAttribute(k, attrs[k]);
+    for (const k in attrs) if (hasOwn(attrs, k)) k === 'textContent' ? el.textContent = attrs[k] : el.setAttribute(k, attrs[k]);
     ((short ? null : a) || document.head || document.documentElement).appendChild(el);
     return el;
   };
@@ -127,31 +148,44 @@ let GM, GM_info, GM_getValue, GM_setValue, GM_deleteValue, GM_listValues, GM_get
       tell('onloadend', r);
     };
     const headers = { __proto__: null }, given = own(d, 'headers'), data = own(d, 'data');
-    for (const k in given || {}) if (hasOwn(given, k)) headers[k] = `${given[k]}`;
+    for (const k in given) if (hasOwn(given, k)) headers[k] = `${given[k]}`;
     send({
       __proto__: null, op: 'request', call, url: absolute(own(d, 'url')), method: `${own(d, 'method') || 'GET'}`, headers,
       data: data == null ? null : `${data}`, binary,
     });
     return { abort() { if (waiting[call]) { delete waiting[call]; tell('onabort', {}); } } };
   };
-  // A promise asks its value for `then`, and Object.prototype.then may be the page's: it would be handed stored values.
-  const later = f => async (a, b, c) => {
-    const v = f(a, b, c);
-    if (v && typeof v === 'object' && !hasOwn(v, 'then')) define(v, 'then', { __proto__: null, value: undefined, writable: true, configurable: true });
-    return v;
+  const pin = (o, k, value) => define(o, k, { __proto__: null, value, writable: true, configurable: true });
+  // `await p` reads p.constructor and p.then(f) reads p.then: the page's, if it put its own on Promise.prototype, and
+  // it would be handed p. Without a constructor the engine falls back to the real Promise, and asks for no species.
+  // Promises the script makes itself (its async functions, Promise.all) stay open to the page.
+  const guard = p => {
+    pin(p, 'constructor', undefined);
+    pin(p, 'then', (a, b) => guard(then(p, a, b)));
+    pin(p, 'catch', b => p.then(undefined, b));
+    pin(p, 'finally', f => typeof f !== 'function' ? p.then(f, f) : p.then(
+      v => guard((async () => { await f(); return v; })()),
+      e => guard((async () => { await f(); throw e; })())));
+    return p;
   };
+  // A promise asks its value for `then`, and Object.prototype.then may be the page's: it would be handed stored values.
+  const later = f => (a, b, c) => guard((async () => {
+    const v = f(a, b, c);
+    if (v && typeof v === 'object' && !hasOwn(v, 'then')) pin(v, 'then', undefined);
+    return v;
+  })());
   GM = {
     info: GM_info, getValue: later(GM_getValue), setValue: later(GM_setValue), deleteValue: later(GM_deleteValue),
     listValues: later(GM_listValues), addStyle: later(GM_addStyle), addElement: later(GM_addElement),
     setClipboard: later(GM_setClipboard), openInTab: later(GM_openInTab), registerMenuCommand: later(GM_registerMenuCommand),
     unregisterMenuCommand: later(GM_unregisterMenuCommand), download: later(GM_download), log: GM_log,
     getResourceText: later(GM_getResourceText), getResourceUrl: later(GM_getResourceURL),
-    xmlHttpRequest: d => new Promises((ok, no) => GM_xmlhttpRequest({
+    xmlHttpRequest: d => guard(new Promises((ok, no) => GM_xmlhttpRequest({
       ...d,
       onload(r) { const f = own(d, 'onload'); if (f) f(r); ok(r); },
       onerror(r) { const f = own(d, 'onerror'); if (f) f(r); no(r); },
       onabort(r) { const f = own(d, 'onabort'); if (f) f(r); no(r); },
-    })),
+    }))),
   };
 
   const run = () => {
