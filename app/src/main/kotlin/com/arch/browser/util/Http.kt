@@ -13,7 +13,7 @@ object Http {
 
     /**
      * Send a request and follow redirects by hand: every hop must pass [allow], cookies are asked for
-     * per hop, and credentials never travel to another host.
+     * per hop, and credentials never travel to another origin.
      */
     fun open(
         url: String,
@@ -24,7 +24,7 @@ object Http {
         allow: (URL) -> Boolean = { it.protocol == "https" },
     ): HttpURLConnection {
         var at = URL(url)
-        val firstHost = at.host
+        val first = at
         var verb = method
         var data = body
         repeat(MAX_REDIRECTS) {
@@ -35,14 +35,19 @@ object Http {
             c.readTimeout = 60_000
             c.requestMethod = verb
             headers.forEach { (k, v) ->
-                if (at.host == firstHost || !(k.equals("authorization", true) || k.equals("cookie", true))) c.setRequestProperty(k, v)
+                if (sameOrigin(at, first) || !(k.equals("authorization", true) || k.equals("cookie", true))) c.setRequestProperty(k, v)
             }
             cookies(at.toString())?.let { cookie -> c.setRequestProperty("Cookie", cookie) }
-            if (data != null) {
-                c.doOutput = true
-                c.outputStream.use { out -> out.write(data) }
+            val code = try {
+                if (data != null) {
+                    c.doOutput = true
+                    c.outputStream.use { out -> out.write(data) }
+                }
+                c.responseCode
+            } catch (e: Exception) {
+                c.disconnect()
+                throw e
             }
-            val code = c.responseCode
             val next = c.getHeaderField("Location")
             if (code !in listOf(301, 302, 303, 307, 308) || next == null) return c
             c.disconnect()
@@ -54,6 +59,12 @@ object Http {
         }
         throw IOException("Too many redirects")
     }
+
+    /** Same scheme, host and port. Not URL.equals, which looks the hosts up in DNS. */
+    fun sameOrigin(a: URL, b: URL): Boolean =
+        a.protocol.equals(b.protocol, true) && a.host.equals(b.host, true) && port(a) == port(b)
+
+    private fun port(url: URL) = if (url.port >= 0) url.port else url.defaultPort
 
     /** GET as text; throws unless the answer is 2xx and at most [max] bytes. */
     fun text(url: String, max: Int = 15_000_000): String {

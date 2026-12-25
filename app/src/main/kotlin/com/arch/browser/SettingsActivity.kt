@@ -89,6 +89,12 @@ class SettingsActivity : AppCompatActivity() {
         toggle(R.string.site_third_party_cookies, R.string.site_third_party_cookies_summary, prefs::thirdPartyCookies)
         toggle(R.string.site_do_not_track, R.string.site_do_not_track_summary, prefs::doNotTrack)
         toggle(R.string.clear_on_start, R.string.clear_on_start_summary, prefs::clearOnStart)
+        row(R.string.passwords_title, R.string.passwords_summary).root.setOnClickListener {
+            startActivity(Intent(this, LoginsActivity::class.java))
+        }
+        row(R.string.passwords_sync_title, R.string.passwords_sync_summary).root.setOnClickListener {
+            startActivity(Intent(this, SyncActivity::class.java))
+        }
         row(R.string.clear_data, R.string.clear_data_summary).root.setOnClickListener { confirmClear() }
         row(R.string.default_browser, R.string.default_browser_summary).root.setOnClickListener {
             startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))

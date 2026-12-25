@@ -89,6 +89,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     val sitePermissions = SitePermissions(this) { tabs.activeId.value }
 
+    private val pageLogins = PageLogins(this, { tabs.currentTab() }) { text, action, onAction -> showSnackbar(text, action, onAction) }
+
     private val recent = LibraryAdapter(onOpen = { go(it.url) }, onLongPress = { onLongPress(it.url, null) })
     private val suggestions = LibraryAdapter(onOpen = { go(it.url) }, onLongPress = { onLongPress(it.url, null) })
     private var suggestJob: Job? = null
@@ -531,6 +533,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private fun pageTools(tab: TabModel): List<Pair<String, () -> Unit>> = buildList {
         val wv = tab.webView
         if (wv != null && tab.url.startsWith("http")) addAll(extras.list(tab, wv))
+        addAll(pageLogins.list(tab))
         add(getString(R.string.page_qr_title) to { extras.scan() })
         if (wv != null && ServiceLocator.pageScripts.hasCommands(wv)) add(getString(R.string.scripts_commands) to {
             ServiceLocator.pageScripts.commands(wv) { list ->
@@ -625,7 +628,10 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     // ---- BrowserUiDelegate ----
 
     override fun onProgress(tabId: Long, progress: Int) {
-        if (tabId == tabs.activeId.value) showProgress(progress)
+        if (tabId != tabs.activeId.value) return
+        val done = loading && progress == 100 // once per load, for the password offer
+        showProgress(progress)
+        if (done) pageLogins.offer()
     }
 
     private fun showProgress(progress: Int) {

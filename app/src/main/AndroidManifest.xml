@@ -94,6 +94,18 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".LoginsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
+            android:exported="false"
+            android:theme="@style/Theme.Arch" />
+
+        <activity
+            android:name=".SyncActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
+            android:exported="false"
+            android:theme="@style/Theme.Arch" />
+
+        <activity
             android:name=".DownloadsActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"

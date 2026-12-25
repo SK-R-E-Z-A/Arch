@@ -44,9 +44,8 @@ class Prefs(context: Context) {
 
     var davUrl: String by string("dav_url", "")
     var davUser: String by string("dav_user", "")
+    /** Encrypted, see [Secrets]. */
     var davPassword: String by string("dav_password", "")
-    /** What both sides held after the last sync; the common ancestor for the next merge. */
-    var davBase: String by string("dav_base", "")
 
     /** The user's answer for [host] and "camera", "microphone" or "location"; null if never asked. */
     fun permission(host: String, what: String): Boolean? =
