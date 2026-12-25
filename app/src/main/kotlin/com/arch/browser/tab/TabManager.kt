@@ -88,14 +88,18 @@ class TabManager(
      * Load saved tabs and, in the SAME coroutine, open [pendingUrl] if the app was
      * cold-launched from a link — so restore() can't race a separate newTab() and leave
      * a stray blank tab or a null active tab.
+     *
+     * [first] runs before anything is loaded; tabs opened meanwhile wait for it. It runs in the
+     * restore job, so once per process.
      */
-    fun restore(pendingUrl: String? = null) {
+    fun restore(pendingUrl: String? = null, first: suspend () -> Unit = {}) {
         // The Activity can be recreated while the first restore is still reading the DB.
         if (restoreJob != null || _tabs.value.isNotEmpty()) {
             if (pendingUrl != null) newTab(pendingUrl) // warm start: just open it
             return
         }
         restoreJob = scope.launch {
+            first()
             pool.deleteOldPrivate()
             val recs = withContext(Dispatchers.IO) { db.loadTabs() }
             val models = recs.map { TabModel(it.id, it.url, it.title, it.scrollY, it.position) }.toMutableList()
@@ -254,9 +258,11 @@ class TabManager(
         if (wv == null) {
             wv = pool.create(if (tab.isPrivate) privateProfileName() else null)
             if (tab.desktop) pool.setDesktop(wv, true)
-            wv.webViewClient = ArchWebViewClient(tab, this)
+            val client = ArchWebViewClient(tab, this)
+            wv.webViewClient = client
             wv.webChromeClient = ArchWebChromeClient(tab, this)
             wv.setDownloadListener { url, ua, disposition, mime, _ ->
+                client.stays()
                 delegate?.onDownload(url, ua, disposition, mime, tab)
             }
             wv.setOnLongClickListener { reportLongPress(it as WebView) }
@@ -264,11 +270,8 @@ class TabManager(
             tab.webView = wv
             tab.pendingScrollY = tab.scrollY // restore saved scroll once, on first page finish
             val saved = tab.savedState
-            if (saved != null) {
-                wv.restoreState(saved)
-            } else {
-                load(wv, tab.url)
-            }
+            // Null: nothing was saved, because the first page had not arrived yet.
+            if (saved == null || wv.restoreState(saved) == null) load(wv, tab.url)
         }
         touch(tab.id)
         enforceCap(keep = tab.id)
@@ -400,6 +403,7 @@ class TabManager(
 
     override fun blocks(pageHost: String?, url: Uri): Boolean {
         if (!prefs.blockAds || prefs.adsAllowedOn(pageHost)) return false
+        filters.ensureLoaded() // a WebView worker thread: at a cold start the request waits for the rules
         // A site's own host is never an ad on that site (visiting segment.com has to work), unless the user says so.
         return filters.rules.check(url, UrlUtils.sameSite(pageHost, url.host))
             ?: (url.host != pageHost && blocker.isBlocked(url.host))
@@ -411,6 +415,9 @@ class TabManager(
         val css = filters.rules.css(host)
         if (css.isNotEmpty()) tab.webView?.evaluateJavascript(PageScripts.styleJs(css, "ads"), null)
     }
+
+    /** The rules came after some pages had already asked for them. Main thread. */
+    fun rulesLoaded() = _tabs.value.forEach { tab -> tab.webView?.url?.let { documentReady(tab, it) } }
 
     override fun icon(tab: TabModel, icon: Bitmap) {
         tab.icon = icon

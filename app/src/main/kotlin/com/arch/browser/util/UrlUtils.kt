@@ -35,6 +35,10 @@ gh https://github.com/search?q=%s"""
     /** The only addresses Arch itself opens; anything else could run script in a page or read local files. */
     fun isLoadable(url: String): Boolean = url == "about:blank" || WEB.matches(url)
 
+    /** A content: address of another app, not one of ours. Android ignores what is before the last '@' of the authority (a user id), so it must not hide our name. */
+    fun isForeign(uri: Uri, ownPackage: String): Boolean =
+        uri.scheme == "content" && !uri.authority.orEmpty().substringAfterLast('@').startsWith("$ownPackage.")
+
     /** Turn omnibox text into either a URL to load or a search URL. */
     fun toUrlOrSearch(input: String, searchPrefix: String = ENGINES[0].second): String {
         val t = input.trim()

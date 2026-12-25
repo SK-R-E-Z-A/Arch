@@ -3,10 +3,12 @@ package com.arch.browser
 import android.net.Uri
 import android.webkit.WebResourceRequest
 import com.arch.browser.data.ArchDatabase
+import com.arch.browser.data.TabRecord
 import com.arch.browser.engine.ArchWebViewClient
 import com.arch.browser.engine.ContentBlocker
 import com.arch.browser.tab.TabManager
 import com.arch.browser.tab.TabModel
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +61,13 @@ class TabManagerTest {
 
         assertNotSame(first, tabs.webViewFor(list[0]))
         assertEquals(2, live().size)
+    }
+
+    @Test fun `a tab whose page never arrived is loaded again`() {
+        openLive(3)
+        val evicted = tabs.tabs.value[0]
+        evicted.savedState = android.os.Bundle() // saveState() before the first commit writes nothing
+        assertEquals("https://site0.example/", shadowOf(tabs.webViewFor(evicted)).lastLoadedUrl)
     }
 
     /** A saved tab, bookmark or library entry reaches the WebView without passing the address bar. */
@@ -140,6 +149,11 @@ class TabManagerTest {
         assertTrue(tabs.blocks("news.example", Uri.parse("https://criteo.com/ad.js")))
     }
 
+    @Test fun `own rules count from the first request`() {
+        com.arch.browser.util.Prefs(app).adRules = "||mine.example^"
+        assertTrue(tabs.blocks("news.example", Uri.parse("https://mine.example/x.js")))
+    }
+
     /** Froze the app on a real phone: the second restore replaced the first one's tab. */
     @Test fun `overlapping restores and new tabs lose nothing`() {
         tabs.restore()
@@ -154,6 +168,18 @@ class TabManagerTest {
         assertEquals(3, db.loadTabs().size)
         tabs.tabs.value.forEach { tabs.webViewFor(it) }
         assertEquals(2, live().size)
+    }
+
+    @Test fun `a link that arrives while the app is starting keeps the saved tabs`() {
+        db.upsertTab(TabRecord(-1, "https://saved.example/", "", 0, 0, true))
+        val gate = CompletableDeferred<Unit>()
+        tabs.restore { gate.await() }
+        tabs.newTab("https://link.example/")
+        gate.complete(Unit)
+        waitUntil("2 tabs") { tabs.tabs.value.size == 2 }
+        assertEquals(listOf("https://saved.example/", "https://link.example/"), tabs.tabs.value.map { it.url })
+        assertEquals("https://link.example/", tabs.currentTab()?.url)
+        assertEquals(listOf(0, 1), db.loadTabs().map { it.position })
     }
 
     @Test fun `http is refused until the host is approved, and only for that host and session`() {
@@ -191,6 +217,36 @@ class TabManagerTest {
 
         assertNull(client.shouldInterceptRequest(wv, request("https://criteo.com/", main = true)))
         assertNull(client.shouldInterceptRequest(wv, request("https://criteo.com/site.css", main = false)))
+    }
+
+    @Test fun `web client's page host follows the page on screen, not the last request`() {
+        val tab = openLive(1)[0]
+        val wv = tab.webView!!
+        val client = ArchWebViewClient(tab, tabs)
+        com.arch.browser.util.Prefs(app).setAdsAllowed("news.example", true)
+        fun main(url: String) = client.shouldInterceptRequest(wv, request(url, main = true))
+        fun ad() = client.shouldInterceptRequest(wv, request("https://criteo.com/ad.js", main = false))
+
+        fun commit(url: String) = client.doUpdateVisitedHistory(wv, url, false)
+
+        main("https://news.example/")
+        commit("https://news.example/")
+        assertNull(ad())
+        client.shouldOverrideUrlLoading(wv, request("tel:123", main = true)) // handed to another app
+        assertNull(ad())
+
+        main("https://other.example/")
+        commit("https://news.example/#2") // the old page moves within itself while the next one loads
+        assertNotNull(ad())
+        commit("https://other.example/")
+        assertNotNull(ad())
+        commit("https://news.example/") // back, from the cache: no request
+        assertNull(ad())
+        assertFalse(tab.log.requests.toList().any { "other.example" in it.url })
+
+        main("https://files.example/a.zip") // becomes a download
+        client.stays()
+        assertNull(ad())
     }
 
     private fun request(url: String, main: Boolean) = object : WebResourceRequest {

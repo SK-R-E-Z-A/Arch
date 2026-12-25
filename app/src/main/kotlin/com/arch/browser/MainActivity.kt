@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.ValueCallback
@@ -112,6 +113,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     private val hideSnackbar = Runnable { binding.snackbar.visibility = View.GONE }
 
+    private val accessibility by lazy { getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager }
+    private val touchExploration = AccessibilityManager.TouchExplorationStateChangeListener { layoutPage() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -143,7 +147,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         WebViewPool.configureStatics()
         lifecycleScope.launch(Dispatchers.IO) {
             ServiceLocator.contentBlocker.ensureLoaded()
-            ServiceLocator.filters.reload()
+            ServiceLocator.filters.ensureLoaded()
+            withContext(Dispatchers.Main) { tabs.rulesLoaded() }
             ServiceLocator.filters.refreshOld()
         }
 
@@ -166,12 +171,12 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         tabs.setNight(Themes.isNight(this))
         ServiceLocator.pageScripts.host = scriptHost
         observeState()
-        lifecycleScope.launch {
-            if (!startedOnce && ServiceLocator.prefs.clearOnStart) BrowsingData.clear(applicationContext)
-            startedOnce = true
+        // The job outlives this Activity, so it must not hold it.
+        val app = applicationContext
+        // A cold-launch link goes in too, so it opens with the saved tabs (no stray blank one).
+        tabs.restore(pendingUrl) {
+            if (ServiceLocator.prefs.clearOnStart) BrowsingData.clear(app)
             ServiceLocator.pageScripts.load() // before the first page, or it would miss them
-            // Fold any cold-launch URL into restore() so it runs as one coroutine (no stray tab).
-            tabs.restore(pendingUrl)
         }
     }
 
@@ -187,7 +192,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.webContainer.bars = listOf(binding.toolbar, binding.progress)
         binding.toolbar.onSideways = ::stepTab
         binding.toolbar.onUp = ::openSheet
-        binding.videoContainer.page = ::currentWebView
+        binding.videoContainer.page = ::shownWebView
         binding.urlBar.addPasteAndGo { go(ServiceLocator.prefs.toUrl(it)) }
         binding.btnTabs.setOnClickListener { openSheet() }
         binding.btnMenu.setOnClickListener { showMenu() }
@@ -252,6 +257,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     private fun attachActive(id: Long) {
         val tab = tabs.tab(id) ?: return
+        // A video doesn't outlive its tab on screen. Before the new page goes in: leaving talks to the old one.
+        // The same id comes again on every return to Arch, which must not end the video.
+        if (id != attachedTabId && binding.videoContainer.visibility == View.VISIBLE) leaveVideo()
         closeFind()
         stopEditing()
         val wv = ensureAttached(tab)
@@ -284,7 +292,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     /** Take the live WebView out of this window and make it let go of this Activity. */
     private fun detachWebView() {
-        (binding.webContainer.getChildAt(0) as? WebView)?.let { tabs.setHost(it, null) }
+        shownWebView()?.let { tabs.setHost(it, null) }
         binding.webContainer.removeAllViews()
     }
 
@@ -410,7 +418,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private fun closeFind() {
         if (binding.findBar.visibility != View.VISIBLE) return
         inputMethods().hideSoftInputFromWindow(binding.findText.windowToken, 0)
-        (binding.webContainer.getChildAt(0) as? WebView)?.clearMatches()
+        shownWebView()?.clearMatches()
         binding.findText.setText("")
         binding.findBar.visibility = View.GONE
         binding.toolbar.visibility = if (fullscreen) View.GONE else View.VISIBLE
@@ -429,7 +437,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     /** Whether the page ends above the bar or runs on below it. Never called while scrolling. */
     private fun layoutPage() {
-        val hides = ServiceLocator.prefs.autoHide && !fullscreen
+        // TalkBack would still find buttons that are out of sight, so for it the bar stays.
+        val hides = ServiceLocator.prefs.autoHide && !fullscreen && !accessibility.isTouchExplorationEnabled
         val bar = resources.getDimensionPixelSize(R.dimen.library_bar)
         // While typing into a page the bar stays, and must not cover the field.
         setBottomMargin(binding.webContainer, if (fullscreen || (hides && !keyboardOpen)) 0 else bar)
@@ -656,6 +665,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     }
 
     override fun onRendererGone() {
+        onFullscreen(null, null) // a dead page can't be asked to leave
         attachActive(tabs.activeId.value)
         showSnackbar(getString(R.string.page_crashed))
     }
@@ -794,7 +804,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         val clip = data?.clipData
         val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOf(data?.data)
         return uris.filterNotNull()
-            .filter { it.scheme == "content" && it.authority != "$packageName.provider" }
+            .filter { UrlUtils.isForeign(it, packageName) }
             .toTypedArray()
             .ifEmpty { null }
     }
@@ -809,7 +819,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         }
         binding.snackbar.visibility = View.VISIBLE
         binding.snackbar.removeCallbacks(hideSnackbar)
-        binding.snackbar.postDelayed(hideSnackbar, if (onAction == null) 2500L else 6000L)
+        // Two lines take longer to read, and an action takes time to reach.
+        binding.snackbar.postDelayed(hideSnackbar, if (onAction == null && text.length <= 40) 2500L else 6000L)
     }
 
     override fun openExternal(uri: Uri): Boolean {
@@ -894,6 +905,17 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     // ---- lifecycle ----
 
+    // The volume keys switch TalkBack on over an open app, with no onResume.
+    override fun onStart() {
+        super.onStart()
+        accessibility.addTouchExplorationStateChangeListener(touchExploration)
+    }
+
+    override fun onStop() {
+        accessibility.removeTouchExplorationStateChangeListener(touchExploration)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         layoutPage() // the setting may have changed
@@ -908,7 +930,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         // Already stopped: the window was closed rather than enlarged.
-        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) extras.pipClosed(currentWebView())
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) extras.pipClosed(shownWebView())
     }
 
     override fun onDestroy() {
@@ -927,10 +949,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     private fun currentWebView(): WebView? = tabs.currentTab()?.webView
 
-    private fun inputMethods() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+    /** The page in this window. While tabs change it is still the old one, unlike [currentWebView]. */
+    private fun shownWebView(): WebView? = binding.webContainer.getChildAt(0) as? WebView
 
-    private companion object {
-        /** Whether this process has already been through a start; see Prefs.clearOnStart. */
-        var startedOnce = false
-    }
+    private fun inputMethods() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 }

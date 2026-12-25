@@ -421,8 +421,10 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:ellipsize="middle"
-            android:singleLine="true"
+            android:ellipsize="end"
+            android:maxLines="4"
+            android:paddingTop="14dp"
+            android:paddingBottom="14dp"
             android:textColor="@color/text_primary"
             android:textSize="14sp" />
 

@@ -2,6 +2,7 @@ package com.arch.browser
 
 import com.arch.browser.engine.Speaker
 import com.arch.browser.util.UrlUtils.displayLabel
+import com.arch.browser.util.UrlUtils.isForeign
 import com.arch.browser.util.UrlUtils.isLoadable
 import com.arch.browser.util.UrlUtils.toUrlOrSearch
 import org.junit.Assert.assertEquals
@@ -55,6 +56,18 @@ class UrlUtilsTest {
         assertEquals(true, parts.all { it.length in 1..100 })
         assertEquals(listOf("aaaa", "aa"), Speaker.chunks("aaaaaa", 4))
         assertEquals(emptyList<String>(), Speaker.chunks("  ", 4))
+    }
+
+    @Test fun `our own files are recognised behind a user id`() {
+        fun foreign(uri: String) = isForeign(android.net.Uri.parse(uri), "com.arch.browser")
+        for (uri in listOf("content://com.android.providers.media.documents/document/1", "content://10@media/external/1")) {
+            assertEquals(uri, true, foreign(uri))
+        }
+        val refused = listOf(
+            "content://com.arch.browser.provider/files/a", "content://0@com.arch.browser.provider/files/a",
+            "content://1@0@com.arch.browser.provider/files/a", "file:///data/data/com.arch.browser/x",
+        )
+        for (uri in refused) assertEquals(uri, false, foreign(uri))
     }
 
     @Test fun `labels drop www`() {

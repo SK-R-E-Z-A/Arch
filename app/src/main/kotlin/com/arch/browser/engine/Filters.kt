@@ -21,6 +21,8 @@ class Filters(context: Context, private val prefs: Prefs) {
     @Volatile var rules: FilterRules = FilterRules.EMPTY
         private set
 
+    @Volatile private var loaded = false
+
     val lists: List<String> get() = prefs.adLists.lines().filter { it.isNotBlank() }
 
     /** When [url] was last downloaded; 0 if never. */
@@ -30,6 +32,11 @@ class Filters(context: Context, private val prefs: Prefs) {
     fun error(url: String): String? = errors[url]
 
     private fun file(url: String) = File(dir, java.lang.Long.toHexString(ContentBlocker.fnv1a(url)))
+
+    /** The first [reload], if it has not happened yet. Blocks. */
+    fun ensureLoaded() {
+        if (!loaded) synchronized(this) { if (!loaded) reload() }
+    }
 
     /** Read everything again. Files are streamed: a list can be larger than what is worth keeping of it. */
     @Synchronized
@@ -52,6 +59,8 @@ class Filters(context: Context, private val prefs: Prefs) {
             rules = FilterRules.parse(prefs.adRules.lineSequence(), lines)
         } catch (e: OutOfMemoryError) {
             // too many lists for this phone: the rules from before stay
+        } finally {
+            loaded = true // also after giving up, or every request would parse again
         }
     }
 

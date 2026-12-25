@@ -1,7 +1,6 @@
 package com.arch.browser
 
 import android.content.ActivityNotFoundException
-import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.database.SQLException
@@ -22,6 +21,7 @@ import com.arch.browser.ui.confirm
 import com.arch.browser.ui.toast
 import com.arch.browser.util.Http
 import com.arch.browser.util.ServiceLocator
+import com.arch.browser.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -162,7 +162,7 @@ class ScriptsActivity : ListScreen(R.string.scripts_title, R.string.scripts_empt
     /** Name and text of a picked file. */
     private fun readFile(uri: Uri): Pair<String, String> {
         // Not our own files: only what the user could reach without Arch.
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.orEmpty().substringAfter('@').startsWith(packageName)) {
+        if (!UrlUtils.isForeign(uri, packageName)) {
             throw IOException(getString(R.string.scripts_bad_file))
         }
         try {

@@ -5,7 +5,6 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
-import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -85,9 +84,6 @@ class AutoHide @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private fun hide() {
         if (hidden || !active || bars.any { it.hasFocus() }) return
         if (ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true) return
-        // TalkBack would still find buttons that are out of sight.
-        val accessibility = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        if (accessibility.isTouchExplorationEnabled) return
         hidden = true
         slide((bars.firstOrNull()?.height ?: 0).toFloat())
     }

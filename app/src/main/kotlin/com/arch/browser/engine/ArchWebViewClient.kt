@@ -30,8 +30,14 @@ class ArchWebViewClient(
     private val cb: WebCallbacks,
 ) : WebViewClient() {
 
-    /** Host of the main-frame load in progress; written on a WebView worker thread. */
+    /**
+     * Host of the page on screen, or of the main-frame load in progress: the first subresource can come
+     * before the commit callback. Written on a WebView worker thread and on the main thread.
+     */
     @Volatile private var mainHost: String? = null
+
+    /** Host of the page on screen. Main thread. */
+    private var shownHost: String? = null
 
     override fun shouldInterceptRequest(
         view: WebView,
@@ -55,6 +61,7 @@ class ArchWebViewClient(
         view: WebView,
         request: WebResourceRequest,
     ): Boolean {
+        val scheme = request.url.scheme?.lowercase()
         if (request.isForMainFrame) {
             if (!cb.mayLoad(request.url)) {
                 cb.insecure(tab, request.url, secureFailed = false)
@@ -67,9 +74,10 @@ class ArchWebViewClient(
                 ScriptsActivity.install(view.context, url)
                 return true
             }
-            mainHost = request.url.host
+            // Here too: redirects skip shouldInterceptRequest. Not for tel:, intent: and the like, which load no page.
+            if (scheme == "http" || scheme == "https") mainHost = request.url.host
         }
-        return when (request.url.scheme?.lowercase()) {
+        return when (scheme) {
             "http", "https", "about", "data", "javascript" -> false // WebView handles it
             else -> cb.openExternal(request.url)                    // intent:, tel:, mailto:, market:, …
         }
@@ -111,8 +119,23 @@ class ArchWebViewClient(
         cb.documentReady(tab, url)
     }
 
+    /** The request became a download, not a page: the open one stays. */
+    fun stays() {
+        mainHost = shownHost
+    }
+
     /** Also fires for in-page navigation (YouTube, X, …), which never reaches onPageStarted. */
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+        // The back/forward cache shows a page without requesting it. But a page moving within itself while the
+        // next one loads must not take that one's place: its first requests can come before its commit.
+        // ponytail: going back within the same host keeps the log of the page that was left, because WebView
+        // does not say whether a commit came from the cache.
+        val host = Uri.parse(url).host
+        if (host != mainHost && (host != shownHost || view.progress == 100)) {
+            mainHost = host
+            tab.log.clear()
+        }
+        shownHost = host
         tab.url = url
         cb.started(tab, url)
         cb.documentReady(tab, url)
