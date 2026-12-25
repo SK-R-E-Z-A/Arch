@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#F2F2F4</color>
+    <color name="page">#FFFFFF</color>
+    <!-- Android 8.0 can't draw dark navigation buttons; see values-notnight-v27. -->
+    <color name="navigation_bar">#000000</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_variant">#E4E4E8</color>
+    <color name="crimson_text">#C00812</color>
+    <color name="ripple">#1F000000</color>
+    <color name="text_primary">#141414</color>
+    <color name="text_secondary">#5C5C63</color>
+    <color name="divider">#D4D4D9</color>
+    <bool name="light">true</bool>
+</resources>

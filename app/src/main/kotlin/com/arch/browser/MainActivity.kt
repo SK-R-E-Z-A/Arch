@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -21,6 +22,8 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.marginBottom
+import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -40,7 +43,10 @@ import com.arch.browser.tab.WebViewPool
 import com.arch.browser.ui.LibraryAdapter
 import com.arch.browser.ui.LibraryItem
 import com.arch.browser.ui.MenuSheet
+import com.arch.browser.ui.Shortcut
 import com.arch.browser.ui.TabAdapter
+import com.arch.browser.ui.Themes
+import com.arch.browser.ui.addPasteAndGo
 import com.arch.browser.ui.show
 import com.arch.browser.util.BrowsingData
 import com.arch.browser.util.ServiceLocator
@@ -82,6 +88,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private var suggestJob: Job? = null
     private var loading = false
     private var fullscreen = false
+    private var keyboardOpen = false
     private var videoCallback: WebChromeClient.CustomViewCallback? = null
 
     private var fileResult: ValueCallback<Array<Uri>>? = null
@@ -117,6 +124,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             )
             v.setPadding(0, bars.top, 0, bars.bottom)
+            keyboardOpen = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (keyboardOpen) binding.webContainer.show()
+            layoutPage()
             insets
         }
         // The first insets pass ran before this listener existed; ask for another.
@@ -145,6 +155,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.btnNewPrivate.visibility = if (tabs.supportsPrivate) View.VISIBLE else View.GONE
 
         tabs.delegate = this
+        tabs.setNight(Themes.isNight(this))
         ServiceLocator.pageScripts.host = scriptHost
         observeState()
         lifecycleScope.launch {
@@ -164,10 +175,12 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.btnSite.setOnClickListener {
             tabs.currentTab()?.takeIf { it.url.startsWith("http") }?.let { tools.pageInfo(it.webView, it) }
         }
-        binding.homeSearch.setOnClickListener {
-            binding.urlBar.requestFocus()
-            inputMethods().showSoftInput(binding.urlBar, 0)
-        }
+        binding.homeSearch.setOnClickListener { focusAddress() }
+        binding.webContainer.bars = listOf(binding.toolbar, binding.progress)
+        binding.toolbar.onSideways = ::stepTab
+        binding.toolbar.onUp = ::openSheet
+        binding.videoContainer.page = ::currentWebView
+        binding.urlBar.addPasteAndGo { go(ServiceLocator.prefs.toUrl(it)) }
         binding.btnTabs.setOnClickListener { openSheet() }
         binding.btnMenu.setOnClickListener { showMenu() }
         binding.btnNewTab.setOnClickListener { tabs.newTab(); closeSheet() }
@@ -187,6 +200,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.urlBar.setOnFocusChangeListener { _, hasFocus ->
             val url = tabs.currentTab()?.url.orEmpty()
             if (hasFocus) {
+                binding.webContainer.show()
                 // At rest the bar shows the site; editing needs the whole address.
                 binding.urlBar.setText(if (url == TabManager.HOME) "" else url)
                 binding.urlBar.selectAll()
@@ -236,6 +250,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         updateOmnibox(tab)
         toggleHome(tab.url)
         showProgress(wv.progress)
+        binding.webContainer.show()
         binding.tvTabCount.text = tabs.tabs.value.size.toString()
         sitePermissions.tabChanged()
     }
@@ -282,6 +297,11 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         if (existed) tabs.load(wv, url) // a freshly created WebView already loaded tab.url
         toggleHome(url)
         stopEditing()
+    }
+
+    private fun focusAddress() {
+        binding.urlBar.requestFocus()
+        inputMethods().showSoftInput(binding.urlBar, 0)
     }
 
     private fun stopEditing() {
@@ -380,6 +400,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.findText.setText("")
         binding.findBar.visibility = View.GONE
         binding.toolbar.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        binding.webContainer.show()
     }
 
     // ---- full screen ----
@@ -387,8 +408,23 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private fun setFullscreen(on: Boolean) {
         fullscreen = on
         binding.toolbar.visibility = if (on) View.GONE else View.VISIBLE
+        layoutPage()
         showSystemBars(!on)
         if (on) showSnackbar(getString(R.string.exit_full_screen))
+    }
+
+    /** Whether the page ends above the bar or runs on below it. Never called while scrolling. */
+    private fun layoutPage() {
+        val hides = ServiceLocator.prefs.autoHide && !fullscreen
+        val bar = resources.getDimensionPixelSize(R.dimen.library_bar)
+        // While typing into a page the bar stays, and must not cover the field.
+        setBottomMargin(binding.webContainer, if (fullscreen || (hides && !keyboardOpen)) 0 else bar)
+        setBottomMargin(binding.progress, if (fullscreen) 0 else bar)
+        binding.webContainer.active = hides
+    }
+
+    private fun setBottomMargin(view: View, margin: Int) {
+        if (view.marginBottom != margin) view.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = margin }
     }
 
     private fun showSystemBars(show: Boolean) {
@@ -516,6 +552,13 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             .withEndAction { binding.tabSheet.visibility = View.GONE }.start()
     }
 
+    /** Go to the tab [step] places further, round and round. */
+    private fun stepTab(step: Int) {
+        val list = tabs.tabs.value
+        if (list.size < 2) return
+        tabs.select(list[(list.indexOfFirst { it.id == tabs.activeId.value } + step).mod(list.size)].id)
+    }
+
     private fun isSheetOpen(): Boolean = binding.tabSheet.visibility == View.VISIBLE
 
     private fun refreshSheet() {
@@ -558,6 +601,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.progress.visibility = if (now && binding.homeOverlay.visibility != View.VISIBLE) View.VISIBLE else View.GONE
         if (now == loading) return
         loading = now
+        if (now) binding.webContainer.show()
         binding.btnReload.setImageResource(if (now) R.drawable.ic_close else R.drawable.ic_reload)
         binding.btnReload.contentDescription = getString(if (now) R.string.stop else R.string.action_reload)
     }
@@ -777,7 +821,44 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         return if (raw.isNotEmpty()) ServiceLocator.prefs.toUrl(raw) else null
     }
 
+    // ---- hardware keyboard ----
+
+    // Before the views: a page would swallow the keys.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val shortcut = Shortcut.of(event)
+        if (shortcut == null || !started) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) run(shortcut)
+        return true
+    }
+
+    private fun run(shortcut: Shortcut) {
+        val tab = tabs.currentTab() ?: return
+        when (shortcut) {
+            Shortcut.NEW_TAB -> { tabs.newTab(); closeSheet() }
+            Shortcut.REOPEN_TAB -> tabs.reopenClosed()
+            Shortcut.CLOSE_TAB -> closeTab(tab.id)
+            Shortcut.NEXT_TAB -> stepTab(1)
+            Shortcut.PREVIOUS_TAB -> stepTab(-1)
+            Shortcut.ADDRESS -> {
+                closeFind()
+                closeSheet()
+                if (fullscreen) setFullscreen(false)
+                focusAddress()
+            }
+            Shortcut.RELOAD -> tab.webView?.reload()
+            Shortcut.FIND -> if (tab.url.startsWith("http")) openFind()
+            Shortcut.BOOKMARK -> toggleBookmark(tab.url, tab.title)
+            Shortcut.HISTORY -> openLibrary(history = true)
+            Shortcut.DOWNLOADS -> tools.downloads()
+        }
+    }
+
     // ---- lifecycle ----
+
+    override fun onResume() {
+        super.onResume()
+        layoutPage() // the setting may have changed
+    }
 
     override fun onDestroy() {
         if (ServiceLocator.pageScripts.host === scriptHost) ServiceLocator.pageScripts.host = null

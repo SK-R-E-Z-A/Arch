@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_theme">Theme</string>
+    <string name="library_theme_dark">Dark</string>
+    <string name="library_theme_light">Light</string>
+    <string name="library_theme_system">Same as the phone</string>
+    <string name="library_auto_hide">Hide the bar while reading</string>
+    <string name="library_auto_hide_summary">The bottom bar slides away when you scroll down and returns when you scroll up</string>
+    <string name="library_css">Custom style</string>
+    <string name="library_css_summary">Your own CSS for every page</string>
+    <string name="library_css_help">CSS that is added to every page. Open pages follow when you reload them.</string>
+    <string name="library_words">Search shortcuts</string>
+    <string name="library_words_summary">Type \"w cats\" to search Wikipedia for cats</string>
+    <string name="library_words_help">One per line: a keyword, a space and an address. %s stands for what you type after the keyword.</string>
+    <string name="library_paste_and_go">Paste and go</string>
+    <string name="library_brightness">Brightness %1$d%%</string>
+    <string name="library_volume">Volume %1$d%%</string>
+
+    <string name="library_move">Move to folder</string>
+    <string name="library_new_folder">New folder…</string>
+    <string name="library_folder_hint">Name, or News/Tech for a folder in a folder</string>
+    <string name="library_rename_folder">Rename or move folder</string>
+    <string name="library_remove_folder">Remove folder</string>
+    <string name="library_remove_folder_message">Its bookmarks and folders move up one level. No bookmark is deleted.</string>
+    <string name="library_folder_up">Back to the folder above</string>
+    <plurals name="library_items">
+        <item quantity="one">%d bookmark</item>
+        <item quantity="other">%d bookmarks</item>
+    </plurals>
+    <string name="library_import">Import bookmarks</string>
+    <string name="library_export">Export bookmarks</string>
+    <string name="library_import_failed">No bookmarks could be read from this file</string>
+    <string name="library_import_known">All bookmarks in this file are already here</string>
+    <string name="library_export_failed">The file could not be written</string>
+    <plurals name="library_imported">
+        <item quantity="one">%d bookmark added</item>
+        <item quantity="other">%d bookmarks added</item>
+    </plurals>
+    <plurals name="library_exported">
+        <item quantity="one">%d bookmark exported</item>
+        <item quantity="other">%d bookmarks exported</item>
+    </plurals>
+</resources>

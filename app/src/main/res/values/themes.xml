@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <style name="Theme.Arch" parent="Theme.AppCompat.NoActionBar">
+    <style name="Theme.Arch" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="colorPrimary">@color/crimson</item>
-        <item name="colorPrimaryDark">@color/true_black</item>
+        <item name="colorPrimaryDark">@color/background</item>
         <item name="colorAccent">@color/crimson_text</item>
 
         <!-- Dialogs and popup menus -->
@@ -13,23 +13,30 @@
         <item name="android:windowBackground">@color/background</item>
 
         <item name="android:statusBarColor">@color/background</item>
-        <item name="android:navigationBarColor">@color/background</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:navigationBarColor">@color/navigation_bar</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light</item>
 
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:textColorHint">@color/text_secondary</item>
     </style>
 
+    <!-- Android draws the launch window before Arch runs, with the phone's theme: a phone in light
+         mode would flash white. The layout covers this background as soon as there is one. -->
+    <style name="Theme.Arch.Start">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+    </style>
+
     <!-- Bottom sheet: slides up, dims the page. -->
-    <style name="Sheet" parent="Theme.AppCompat.Dialog">
+    <style name="Sheet" parent="Theme.AppCompat.DayNight.Dialog">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsFloating">false</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:backgroundDimAmount">0.6</item>
         <item name="android:windowAnimationStyle">@style/SheetAnimation</item>
         <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light</item>
     </style>
     <style name="SheetAnimation">
         <item name="android:windowEnterAnimation">@anim/sheet_in</item>

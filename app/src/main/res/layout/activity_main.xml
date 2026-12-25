@@ -6,22 +6,22 @@
     android:focusableInTouchMode="true">
 
     <!-- The root is focusable so that focus lost by a removed page doesn't land in the address bar. -->
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
 
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_height="match_parent">
 
             <!-- Holds only the active WebView; MainActivity clears it on every tab switch.
-                 Nothing here may change its size while loading: each change re-lays out the page. -->
-            <FrameLayout
+                 Nothing here may change its size while loading or scrolling: each change re-lays out
+                 the page. So the bars lie over it, and MainActivity.layoutPage() sets the margin. -->
+            <com.arch.browser.ui.AutoHide
                 android:id="@+id/web_container"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:layout_marginBottom="@dimen/library_bar"
                 android:background="@color/background" />
 
             <!-- Native home / new-tab screen, shown when the active tab is blank -->
@@ -29,6 +29,7 @@
                 android:id="@+id/home_overlay"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:layout_marginBottom="@dimen/library_bar"
                 android:background="@color/background"
                 android:clickable="true"
                 android:fillViewport="true"
@@ -118,6 +119,7 @@
                 android:id="@+id/suggestions"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:layout_marginBottom="@dimen/library_bar"
                 android:background="@color/background"
                 android:clipToPadding="false"
                 android:padding="12dp"
@@ -129,6 +131,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="3dp"
                 android:layout_gravity="bottom"
+                android:layout_marginBottom="@dimen/library_bar"
                 android:max="100"
                 android:progressDrawable="@drawable/progress_crimson"
                 android:visibility="gone" />
@@ -137,7 +140,10 @@
         <LinearLayout
             android:id="@+id/find_bar"
             android:layout_width="match_parent"
-            android:layout_height="60dp"
+            android:layout_height="@dimen/library_bar"
+            android:layout_gravity="bottom"
+            android:background="@color/background"
+            android:clickable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="8dp"
@@ -199,10 +205,12 @@
                 android:src="@drawable/ic_close" />
         </LinearLayout>
 
-        <LinearLayout
+        <com.arch.browser.ui.ToolbarGestures
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
-            android:layout_height="60dp"
+            android:layout_height="@dimen/library_bar"
+            android:layout_gravity="bottom"
+            android:background="@color/background"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="4dp"
@@ -293,8 +301,8 @@
                 android:contentDescription="@string/menu"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_more_vert" />
-        </LinearLayout>
-    </LinearLayout>
+        </com.arch.browser.ui.ToolbarGestures>
+    </FrameLayout>
 
     <!-- Tab switcher (hidden until opened) -->
     <LinearLayout
@@ -381,7 +389,7 @@
                 android:background="@drawable/bg_pill_accent"
                 android:gravity="center"
                 android:text="@string/new_tab"
-                android:textColor="@color/text_primary"
+                android:textColor="@color/on_crimson"
                 android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -432,7 +440,7 @@
     </LinearLayout>
 
     <!-- Full-screen video -->
-    <FrameLayout
+    <com.arch.browser.ui.VideoGestures
         android:id="@+id/video_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

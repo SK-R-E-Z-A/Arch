@@ -10,6 +10,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
 import com.arch.browser.R
 import com.arch.browser.databinding.ItemMenuBinding
 import com.arch.browser.databinding.SheetMenuBinding
@@ -42,6 +43,7 @@ class MenuSheet(
             val button = ImageButton(activity).apply {
                 setImageResource(action.icon)
                 setBackgroundResource(R.drawable.bg_menu_tile)
+                imageTintList = ContextCompat.getColorStateList(activity, R.color.on_tile)
                 contentDescription = activity.getString(action.label)
                 isEnabled = action.enabled
                 isSelected = action.on

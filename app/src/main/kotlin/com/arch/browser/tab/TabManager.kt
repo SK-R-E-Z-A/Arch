@@ -324,6 +324,11 @@ class TabManager(
 
     fun setHost(wv: WebView, activity: Context?) = pool.setHost(wv, activity)
 
+    /** Arch turned dark or light. A WebView keeps the theme it was made with, so open pages are made anew. */
+    fun setNight(night: Boolean) {
+        if (pool.setNight(night)) _tabs.value.forEach { if (it.isLive) destroyWebView(it, save = true) }
+    }
+
     private fun touch(id: Long) {
         liveLru.remove(id)
         liveLru.addLast(id)

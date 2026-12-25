@@ -45,6 +45,15 @@
             android:textColor="@color/library_tab_text"
             android:textSize="16sp"
             android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btn_library_menu"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/ripple_icon"
+            android:contentDescription="@string/menu"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_more_vert" />
     </LinearLayout>
 
     <EditText
@@ -64,6 +73,24 @@
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_secondary"
         android:textSize="15sp" />
+
+    <!-- The open bookmark folder; a tap goes up one level -->
+    <TextView
+        android:id="@+id/tv_folder"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackground"
+        android:drawableStart="@drawable/ic_up"
+        android:drawablePadding="12dp"
+        android:ellipsize="start"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:singleLine="true"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <FrameLayout
         android:layout_width="match_parent"

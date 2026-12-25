@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.arch.browser.databinding.ActivitySettingsBinding
 import com.arch.browser.databinding.ItemSettingBinding
+import com.arch.browser.ui.Themes
 import com.arch.browser.util.BrowsingData
 import com.arch.browser.util.ServiceLocator
 import com.arch.browser.util.UrlUtils
@@ -46,6 +47,33 @@ class SettingsActivity : AppCompatActivity() {
                     d.dismiss()
                 }
                 .show()
+        }
+        row(R.string.library_words, R.string.library_words_summary).root.setOnClickListener {
+            EditorActivity.open(this, R.string.library_words, R.string.library_words_help, prefs.searchWords) {
+                ServiceLocator.prefs.searchWords = it
+            }
+        }
+        val theme = row(R.string.library_theme)
+        theme.summary.setText(Themes.NAMES[prefs.theme])
+        theme.root.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.library_theme)
+                .setSingleChoiceItems(Themes.NAMES.map { getString(it) }.toTypedArray(), prefs.theme) { d, i ->
+                    prefs.theme = i
+                    theme.summary.setText(Themes.NAMES[i])
+                    d.dismiss()
+                    Themes.apply(i)
+                }
+                .show()
+        }
+        toggle(R.string.library_auto_hide, R.string.library_auto_hide_summary, prefs::autoHide)
+        if (ServiceLocator.pageScripts.supported) {
+            row(R.string.library_css, R.string.library_css_summary).root.setOnClickListener {
+                EditorActivity.open(this, R.string.library_css, R.string.library_css_help, prefs.pageCss) {
+                    ServiceLocator.prefs.pageCss = it
+                    ServiceLocator.tabManager.refreshScripts()
+                }
+            }
         }
         toggle(R.string.block_ads, R.string.block_ads_summary, prefs::blockAds)
         row(R.string.downloads_filters, R.string.downloads_filters_summary).root.setOnClickListener {

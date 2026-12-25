@@ -4,6 +4,7 @@
     android:layout_height="76dp"
     android:background="@drawable/bg_menu_tile"
     android:drawablePadding="8dp"
+    android:drawableTint="@color/on_tile"
     android:ellipsize="end"
     android:gravity="center"
     android:maxLines="1"
@@ -11,5 +12,5 @@
     android:paddingTop="14dp"
     android:paddingEnd="2dp"
     android:paddingBottom="12dp"
-    android:textColor="@color/text_primary"
+    android:textColor="@color/on_tile"
     android:textSize="12sp" />

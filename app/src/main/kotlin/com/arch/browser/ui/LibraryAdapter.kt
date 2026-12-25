@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.recyclerview.widget.RecyclerView
 import com.arch.browser.R
+import com.arch.browser.data.Folders
 import com.arch.browser.data.PageRecord
 import com.arch.browser.databinding.ItemTabBinding
 import com.arch.browser.util.UrlUtils
@@ -16,6 +17,7 @@ import java.time.ZoneId
 
 sealed interface LibraryItem {
     data class Header(@StringRes val title: Int) : LibraryItem
+    data class Folder(val path: String, val count: Int) : LibraryItem
     data class Page(val record: PageRecord) : LibraryItem
 }
 
@@ -44,6 +46,8 @@ fun groupByDay(
 class LibraryAdapter(
     private val onOpen: (PageRecord) -> Unit,
     private val onLongPress: (PageRecord) -> Unit,
+    private val onFolder: (String) -> Unit = {},
+    private val onFolderLongPress: (String) -> Unit = {},
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     var items: List<LibraryItem> = emptyList()
@@ -72,6 +76,15 @@ class LibraryAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = items[position]) {
             is LibraryItem.Header -> (holder as HeaderVH).text.setText(item.title)
+            is LibraryItem.Folder -> {
+                val b = (holder as PageVH).binding
+                b.tvTabTitle.text = Folders.name(item.path)
+                b.tvTabUrl.text = b.root.resources.getQuantityString(R.plurals.library_items, item.count, item.count)
+                b.site.letter.text = ""
+                b.site.favicon.setImageResource(R.drawable.ic_folder)
+                b.root.setOnClickListener { onFolder(item.path) }
+                b.root.setOnLongClickListener { onFolderLongPress(item.path); true }
+            }
             is LibraryItem.Page -> {
                 val b = (holder as PageVH).binding
                 b.tvTabTitle.text = item.record.title.ifEmpty { UrlUtils.displayLabel(item.record.url) }

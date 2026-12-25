@@ -44,10 +44,10 @@
 
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.Arch"
+            android:theme="@style/Theme.Arch.Start"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>
@@ -74,39 +74,39 @@
 
         <activity
             android:name=".LibraryActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"
             android:theme="@style/Theme.Arch"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".SettingsActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"
             android:theme="@style/Theme.Arch" />
 
         <activity
             android:name=".EditorActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"
             android:theme="@style/Theme.Arch"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".DownloadsActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"
             android:theme="@style/Theme.Arch" />
 
         <activity
             android:name=".CookiesActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"
             android:theme="@style/Theme.Arch" />
 
         <activity
             android:name=".FiltersActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"
             android:theme="@style/Theme.Arch" />
 

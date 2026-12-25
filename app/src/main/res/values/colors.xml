@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Dark, the default. Light: values-notnight. -->
 <resources>
     <color name="true_black">#000000</color>
     <color name="background">#0A0A0A</color>
+    <!-- Behind a page until it paints itself -->
+    <color name="page">#0A0A0A</color>
+    <color name="navigation_bar">@color/background</color>
     <color name="surface">#141414</color>
     <color name="surface_variant">#1F1F1F</color>
     <color name="crimson">#E50914</color>
+    <color name="on_crimson">#FFFFFF</color>
     <!-- Crimson is too dark to read as small text on black. -->
     <color name="crimson_text">#FF5A61</color>
     <color name="ripple">#33FFFFFF</color>
@@ -12,4 +17,5 @@
     <color name="text_secondary">#A0A0A6</color>
     <color name="divider">#2A2A2A</color>
     <color name="ic_launcher_background">#0A0A0A</color>
+    <bool name="light">false</bool>
 </resources>
