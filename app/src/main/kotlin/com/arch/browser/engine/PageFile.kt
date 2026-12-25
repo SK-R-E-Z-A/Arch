@@ -1,0 +1,93 @@
+package com.arch.browser.engine
+
+import android.util.Base64
+import android.webkit.WebView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.IOException
+import java.net.URL
+import java.util.UUID
+import kotlin.coroutines.resume
+
+/**
+ * Saves a blob: address, which exists only inside its page: the page reads it, Arch fetches the
+ * result in pieces with evaluateJavascript. The page may answer whatever it likes; all it can gain
+ * is a file with contents of its choice, which any download gives it anyway.
+ *
+ * ponytail: fails if the page revokes the address right after the click or its CSP forbids
+ * fetching blob:. Catching those needs a hook on URL.createObjectURL in every page.
+ */
+object PageFile {
+
+    /** Largest file taken from a page. */
+    const val MAX = 30_000_000
+
+    /** Base64 characters per piece; whole groups of four, so each piece decodes by itself. */
+    private const val PIECE = 1 shl 20
+
+    /** Only the page's own origin can read a blob, and we can only ask its main frame. */
+    fun readable(blob: String, page: String?): Boolean {
+        val from = blob.takeIf { it.startsWith("blob:") }?.let { origin(it.substring(5)) }
+        return from != null && from == origin(page.orEmpty())
+    }
+
+    private fun origin(url: String): String? = runCatching { URL(url) }.getOrNull()
+        ?.takeIf { (it.protocol == "https" || it.protocol == "http") && it.host.isNotEmpty() }
+        ?.let { "${it.protocol}://${it.host.lowercase()}:${if (it.port >= 0) it.port else it.defaultPort}" }
+
+    /** Main thread. Null if it can't be read or is larger than [MAX]. */
+    suspend fun save(wv: WebView, url: String, private: Boolean, downloads: Downloads): Downloads.Item? {
+        val key = "arch" + UUID.randomUUID().toString().replace("-", "")
+        try {
+            ask(wv, start(key, JSONObject.quote(url)))
+            val info = withTimeoutOrNull(60_000) { ready(wv, key) } ?: return null
+            val length = info.optInt("length", -1)
+            if (length < 0 || length % 4 != 0 || length > MAX / 3 * 4 + 4) return null
+            val mime = info.optString("type").take(100)
+            return downloads.save(info.optString("name").take(500), mime, private) { out ->
+                var at = 0
+                while (at < length) {
+                    val piece = withContext(Dispatchers.Main) { ask(wv, "window.$key.data.slice($at,${at + PIECE})") } as? String
+                    if (piece == null || piece.length != minOf(PIECE, length - at)) throw IOException("The page is gone")
+                    out.write(Base64.decode(piece, Base64.DEFAULT))
+                    at += piece.length
+                }
+            }
+        } finally {
+            runCatching { wv.evaluateJavascript("delete window.$key", null) }
+        }
+    }
+
+    private fun start(key: String, url: String) =
+        "(()=>{const u=$url,s=window.$key={};" +
+            "const a=[...document.querySelectorAll('a[download]')].find(a=>a.href===u);s.name=a?a.download:'';" +
+            "fetch(u).then(r=>r.blob()).then(b=>{if(b.size>$MAX)throw 0;s.type=b.type;const r=new FileReader();" +
+            "r.onload=()=>{s.data=b.size?r.result.slice(r.result.indexOf(',')+1):'';s.state='ready'};" +
+            "r.onerror=()=>{s.state='failed'};r.readAsDataURL(b)}).catch(()=>{s.state='failed'})})()"
+
+    /** Wait for the page to finish reading; null if it failed or has gone away. */
+    private suspend fun ready(wv: WebView, key: String): JSONObject? {
+        suspend fun state() = ask(
+            wv, "(()=>{const s=window.$key;return s?{state:s.state||'',name:s.name,type:s.type,length:s.data?s.data.length:0}:null})()",
+        ) as? JSONObject
+        var s = state()
+        while (s != null && s.optString("state").isEmpty()) {
+            delay(150)
+            s = state()
+        }
+        return s?.takeIf { it.optString("state") == "ready" }
+    }
+
+    /** Never answered once the WebView is destroyed, hence the time limit. */
+    private suspend fun ask(wv: WebView, js: String): Any? {
+        val json = withTimeoutOrNull(20_000) {
+            suspendCancellableCoroutine<String?> { c -> wv.evaluateJavascript(js) { if (c.isActive) c.resume(it) } }
+        } ?: return null
+        return runCatching { JSONTokener(json).nextValue() }.getOrNull()
+    }
+}

@@ -33,6 +33,9 @@ class Prefs(context: Context) {
     var adRules: String by string("ad_rules", "")
     var adLists: String by string("ad_lists", "")
 
+    /** The notification permission is asked for once, at the first download. */
+    var askedNotifications: Boolean by bool("asked_notifications", false)
+
     var aiUrl: String by string("ai_url", "")
     var aiModel: String by string("ai_model", "")
     var aiPrompt: String by string("ai_prompt", "")

@@ -54,7 +54,7 @@ class SmokeTest {
         waitUntil("dismissed") { !warning.isShowing }
         assertFalse("Go back must not approve the host", tabs.mayLoad(http))
 
-        activity.onDownload("blob:https://example.com/1", null, null, null)
+        activity.onDownload("blob:https://other.example/1", null, null, null)
         assertEquals(
             activity.getString(R.string.download_unsupported),
             activity.findViewById<TextView>(R.id.snackbar_text).text,

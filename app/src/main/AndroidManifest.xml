@@ -104,6 +104,12 @@
             android:exported="false"
             android:theme="@style/Theme.Arch" />
 
+        <activity
+            android:name=".FiltersActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:exported="false"
+            android:theme="@style/Theme.Arch" />
+
         <service
             android:name=".engine.DownloadService"
             android:exported="false"

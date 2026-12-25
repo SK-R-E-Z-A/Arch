@@ -255,7 +255,7 @@ class TabManager(
             wv.webViewClient = ArchWebViewClient(tab, this)
             wv.webChromeClient = ArchWebChromeClient(tab, this)
             wv.setDownloadListener { url, ua, disposition, mime, _ ->
-                delegate?.onDownload(url, ua, disposition, mime)
+                delegate?.onDownload(url, ua, disposition, mime, tab)
             }
             wv.setOnLongClickListener { reportLongPress(it as WebView) }
             scripts?.install(wv, tab.isPrivate)
@@ -273,9 +273,9 @@ class TabManager(
         return wv
     }
 
-    /** Cookies the active tab would send to an address. Usable from any thread, also after the tab has changed. */
-    fun cookies(): (String) -> String? {
-        val jar = cookieJar(currentTab()?.isPrivate == true)
+    /** Cookies a private or normal tab would send to an address. Usable from any thread, also after the tab has changed. */
+    fun cookies(private: Boolean): (String) -> String? {
+        val jar = cookieJar(private)
         return { url -> jar?.getCookie(url) }
     }
 

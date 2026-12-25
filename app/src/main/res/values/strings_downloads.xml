@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_note_private">Private download</string>
+    <string name="downloads_note_timeout">Downloads paused: Android limits how long they may run each day. Open Arch to continue.</string>
+    <string name="downloads_pause">Pause</string>
+    <string name="downloads_resume">Resume</string>
+    <string name="downloads_retry">Try again</string>
+    <string name="downloads_of">%1$s of %2$s (%3$d%%)</string>
+    <string name="downloads_waiting">Waiting</string>
+    <string name="downloads_paused">Paused</string>
+    <string name="downloads_failed">Failed</string>
+    <string name="downloads_failed_because">Failed: %1$s</string>
+    <string name="downloads_private">Private, leaves this list when Arch closes</string>
+    <string name="downloads_forget">Remove from this list</string>
+    <string name="downloads_cancel">Cancel download</string>
+    <string name="downloads_delete">Delete file</string>
+    <string name="downloads_delete_message">%1$s will be deleted from this phone. It can\'t be undone.</string>
+    <string name="downloads_page_file_failed">The page didn\'t hand over this file, or it is larger than 30 MB</string>
+
+    <string name="downloads_filters">Ad filters</string>
+    <string name="downloads_filters_summary">Your own rules and lists such as EasyList</string>
+    <string name="downloads_filters_empty">No filters yet</string>
+    <string name="downloads_filters_on">On</string>
+    <string name="downloads_filters_off">Off</string>
+    <string name="downloads_filters_own">My rules</string>
+    <string name="downloads_filters_own_count">%1$d rules</string>
+    <string name="downloads_filters_help">One rule per line. Block a host: ||ads.example.com^ or an address: ||example.com/ads/*. Hide something: example.com##.banner. Allow: @@||example.com^. Lines starting with ! are notes.</string>
+    <string name="downloads_filters_add">Add a list by address</string>
+    <string name="downloads_filters_refresh">Update all lists</string>
+    <string name="downloads_filters_suggested">Tap to add</string>
+    <string name="downloads_filters_updated">Updated %1$s</string>
+    <string name="downloads_filters_missing">Not downloaded yet</string>
+    <string name="downloads_filters_error">Update failed: %1$s</string>
+    <string name="downloads_filters_failed">Couldn\'t add this list: %1$s</string>
+    <string name="downloads_filters_remove">Remove list</string>
+    <string name="downloads_filters_busy">Downloading lists…</string>
+    <string name="downloads_filters_done">Lists updated</string>
+    <string name="downloads_filters_some_failed">Some lists couldn\'t be updated</string>
+</resources>

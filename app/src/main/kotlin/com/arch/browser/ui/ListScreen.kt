@@ -66,12 +66,14 @@ abstract class ListScreen(
     }
 
     private fun filter() {
+        val before = shown.size
         val query = binding.filter.text.toString().trim()
         shown = if (query.isEmpty()) all else all.filter {
             it.title.contains(query, ignoreCase = true) || it.detail.contains(query, ignoreCase = true)
         }
         binding.empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-        adapter.notifyDataSetChanged()
+        // With a payload the rows are refilled in place, so a touch in progress survives.
+        if (shown.size == before) adapter.notifyItemRangeChanged(0, before, Unit) else adapter.notifyDataSetChanged()
     }
 
     /** Add a button to the title bar. */

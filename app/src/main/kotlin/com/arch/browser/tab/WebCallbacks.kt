@@ -50,7 +50,8 @@ interface BrowserUiDelegate {
     fun onLongPress(link: String?, image: String?)
     fun onRendererGone()
     fun onFullscreen(view: View?, callback: WebChromeClient.CustomViewCallback?)
-    fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?)
+    /** [tab]: where it comes from, which need not be the one on screen; null: the one on screen. */
+    fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, tab: TabModel? = null)
     fun onPermission(ask: PermissionAsk)
     /** Withdrawn; [source] null: every question of [tab], because its page is being destroyed. */
     fun onPermissionGone(tab: TabModel, source: Any?)

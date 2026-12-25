@@ -48,6 +48,9 @@ class SettingsActivity : AppCompatActivity() {
                 .show()
         }
         toggle(R.string.block_ads, R.string.block_ads_summary, prefs::blockAds)
+        row(R.string.downloads_filters, R.string.downloads_filters_summary).root.setOnClickListener {
+            startActivity(Intent(this, FiltersActivity::class.java))
+        }
         toggle(R.string.dark_pages, R.string.dark_pages_summary, prefs::darkPages)
         toggle(R.string.site_force_zoom, R.string.site_force_zoom_summary, prefs::forceZoom)
         toggle(R.string.site_wifi_images, R.string.site_wifi_images_summary, prefs::imagesOnWifiOnly)
@@ -68,11 +71,18 @@ class SettingsActivity : AppCompatActivity() {
         return b
     }
 
+    private val toggles = ArrayList<() -> Unit>()
+
+    override fun onStart() {
+        super.onStart()
+        toggles.forEach { it() }
+    }
+
     private fun toggle(@StringRes title: Int, @StringRes summary: Int, value: KMutableProperty0<Boolean>) {
         val b = row(title, summary)
         b.toggle.visibility = View.VISIBLE
         b.toggle.isSaveEnabled = false // every row has the same view id
-        b.toggle.isChecked = value.get()
+        toggles += { b.toggle.isChecked = value.get() }
         b.root.setOnClickListener {
             value.set(!value.get())
             b.toggle.isChecked = value.get()

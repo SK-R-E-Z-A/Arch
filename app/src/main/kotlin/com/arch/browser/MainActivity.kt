@@ -30,6 +30,7 @@ import com.arch.browser.data.PageRecord
 import com.arch.browser.databinding.ActivityMainBinding
 import com.arch.browser.databinding.ItemShortcutBinding
 import com.arch.browser.engine.Downloads
+import com.arch.browser.engine.PageFile
 import com.arch.browser.engine.PageScripts
 import com.arch.browser.tab.BrowserUiDelegate
 import com.arch.browser.tab.PermissionAsk
@@ -84,6 +85,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private var videoCallback: WebChromeClient.CustomViewCallback? = null
 
     private var fileResult: ValueCallback<Array<Uri>>? = null
+    /** Downloads work without it, only unseen; so the answer doesn't matter here. */
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         fileResult?.onReceiveValue(if (it.resultCode == RESULT_OK) pickedUris(it.data) else null)
         fileResult = null
@@ -620,27 +623,60 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     override fun onPermissionGone(tab: TabModel, source: Any?) = sitePermissions.withdraw(tab, source)
 
-    override fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+    override fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, tab: TabModel?) {
+        val from = tab ?: tabs.currentTab()
+        val private = from?.isPrivate == true
+        when {
+            url.startsWith("data:", ignoreCase = true) -> savePageFile { ServiceLocator.downloads.saveData(url, private) }
+            url.startsWith("blob:", ignoreCase = true) -> {
+                val wv = from?.webView
+                if (wv == null || !PageFile.readable(url, wv.url)) showSnackbar(getString(R.string.download_unsupported))
+                else savePageFile { PageFile.save(wv, url, private, ServiceLocator.downloads) }
+            }
+            else -> startDownload(url, userAgent, contentDisposition, mimeType, private)
+        }
+    }
+
+    /** Success is told by [onDownloadFinished]. */
+    private fun savePageFile(save: suspend () -> Downloads.Item?) {
+        askNotifications()
+        lifecycleScope.launch { if (save() == null) showSnackbar(getString(R.string.downloads_page_file_failed)) }
+    }
+
+    private fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, private: Boolean, suggested: String = "") {
         if (!tabs.mayLoad(Uri.parse(url))) {
             showSnackbar(getString(R.string.insecure_download))
             return
         }
-        val name = ServiceLocator.downloads.start(
-            url, userAgent, contentDisposition, mimeType, tabs.currentTab()?.isPrivate == true, cookies = tabs.cookies(),
-        )
+        val name = ServiceLocator.downloads.start(url, userAgent, contentDisposition, mimeType, private, suggested, tabs.cookies(private))
+        if (name != null) askNotifications()
         showSnackbar(
             if (name == null) getString(R.string.download_unsupported)
             else getString(R.string.download_started, name)
         )
     }
 
-    private fun onDownloadFinished(item: Downloads.Item) =
-        showSnackbar(getString(R.string.download_done, item.name), R.string.open) { tools.start(ServiceLocator.downloads.view(item)) }
+    private fun askNotifications() {
+        val permission = "android.permission.POST_NOTIFICATIONS"
+        if (android.os.Build.VERSION.SDK_INT < 33 || ServiceLocator.prefs.askedNotifications) return
+        if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        ServiceLocator.prefs.askedNotifications = true
+        notifications.launch(permission)
+    }
+
+    private fun onDownloadFinished(item: Downloads.Item) {
+        if (item.state == Downloads.State.FAILED) {
+            showSnackbar(getString(R.string.download_failed, item.name), R.string.downloads) { tools.downloads() }
+        } else {
+            showSnackbar(getString(R.string.download_done, item.name), R.string.open) { tools.start(ServiceLocator.downloads.view(item)) }
+        }
+    }
 
     private val scriptHost = object : PageScripts.Host {
         override fun copy(text: String) = tools.copy(text)
         override fun openTab(url: String, background: Boolean) = tabs.newTab(url, background = background)
-        override fun download(url: String, name: String) = onDownload(url, currentWebView()?.settings?.userAgentString, null, null)
+        override fun download(url: String, name: String) =
+            startDownload(url, currentWebView()?.settings?.userAgentString, null, null, private = false, suggested = name)
     }
 
     override fun chooseFiles(
