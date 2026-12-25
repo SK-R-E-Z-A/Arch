@@ -19,6 +19,7 @@ import com.arch.browser.engine.HidingRule
 import com.arch.browser.engine.Media
 import com.arch.browser.engine.PageScripts
 import com.arch.browser.engine.QrCodes
+import com.arch.browser.engine.bounded
 import com.arch.browser.tab.TabModel
 import com.arch.browser.ui.choose
 import com.arch.browser.util.ServiceLocator
@@ -26,7 +27,6 @@ import com.arch.browser.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -69,7 +69,7 @@ class PageExtras(
 
     /** The page as it is now, scripts included, not as the server sent it. */
     private fun source(tab: TabModel, wv: WebView) =
-        wv.evaluateJavascript("document.documentElement.outerHTML.slice(0,3000000)") { json ->
+        wv.evaluateJavascript(bounded("document.documentElement.outerHTML.slice(0,3000000)", 3_000_000)) { json ->
             activity.lifecycleScope.launch {
                 val html = withContext(Dispatchers.Default) { value(json) as? String }.orEmpty()
                 SourceActivity.open(activity, text(R.string.page_source), html, tab.isPrivate)
@@ -79,7 +79,7 @@ class PageExtras(
     // ---- media ----
 
     private fun media(tab: TabModel, wv: WebView) = wv.evaluateJavascript(PLAYERS) { json ->
-        val players = (value(json) as? JSONArray)?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+        val players = (value(json) as? String)?.split('\n').orEmpty()
         val found = Media.find(tab.log.requests.toList().map { it.url }, players)
         if (found.isEmpty()) tell(R.string.page_media_none)
         else activity.choose(text(R.string.page_media), found.map { m -> m.name.take(100) to { choose(tab, m) } })
@@ -119,7 +119,7 @@ class PageExtras(
         val back = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = stopPicking()
         }
-        bar.hide.setOnClickListener { picked { hide(tab, wv, it.optString("selector")) } }
+        bar.hide.setOnClickListener { picked { hide(tab, wv, it[0]) } }
         bar.inspect.setOnClickListener { picked { inspect(tab, it) } }
         bar.close.setOnClickListener { stopPicking() }
         // In the activity's own root, which keeps clear of the system bars. It covers the toolbar.
@@ -130,13 +130,15 @@ class PageExtras(
     }
 
     /** The element chosen so far. */
-    private fun picked(use: (JSONObject) -> Unit) {
+    private fun picked(use: (List<String>) -> Unit) {
         val now = picking ?: return
         now.wv.evaluateJavascript(READ) { json ->
             if (picking !== now) return@evaluateJavascript
-            when (val answer = value(json)) {
-                is JSONObject -> use(answer)
-                0 -> now.bar.hint.setText(R.string.page_pick_first)
+            val answer = value(json) as? String
+            val parts = answer?.split('\n', limit = 5) // selector, tag, width, height, html
+            when {
+                answer == "" -> now.bar.hint.setText(R.string.page_pick_first)
+                parts?.size == 5 -> use(parts)
                 else -> { // the page went elsewhere and took the picker with it
                     stopPicking()
                     tell(R.string.page_pick_failed)
@@ -169,10 +171,11 @@ class PageExtras(
         }
     }
 
-    private fun inspect(tab: TabModel, element: JSONObject) {
-        val size = "${element.optInt("width")} × ${element.optInt("height")}"
-        val about = "<${element.optString("tag").take(60)}>  $size\n${element.optString("selector").take(500)}\n\n"
-        SourceActivity.open(activity, text(R.string.page_inspect), about + element.optString("html").take(100_000), tab.isPrivate)
+    private fun inspect(tab: TabModel, parts: List<String>) {
+        val (selector, tag, width, height, html) = parts
+        val size = "${width.toIntOrNull() ?: 0} × ${height.toIntOrNull() ?: 0}"
+        val about = "<${tag.take(60)}>  $size\n${selector.take(500)}\n\n"
+        SourceActivity.open(activity, text(R.string.page_inspect), about + html, tab.isPrivate)
     }
 
     /** Coming back to the same page keeps the picker. */
@@ -232,7 +235,8 @@ class PageExtras(
     fun videoShown(wv: WebView?) {
         ratio = DEFAULT_RATIO
         wv?.evaluateJavascript(VIDEO_SIZE) { json ->
-            (value(json) as? JSONArray)?.let { ratio = pipRatio(it.optInt(0), it.optInt(1)) }
+            val size = (value(json) as? String)?.split('x')?.mapNotNull { it.toIntOrNull() }
+            if (size?.size == 2) ratio = pipRatio(size[0], size[1])
         }
     }
 
@@ -261,11 +265,20 @@ class PageExtras(
             runCatching { JSONTokener(json ?: "null").nextValue() }.getOrNull().takeIf { it != JSONObject.NULL }
 
         private const val PICKER = "window[Symbol.for('arch-picker')]"
-        private const val READ = "(()=>{const p=$PICKER;return p?p.read()||0:null})()"
+        // What the page can influence comes back bounded. READ: "" while nothing is chosen, null without a picker.
+        private val READ = bounded("(()=>{const p=$PICKER;return p?p.read()||'':null})()", 101_000)
         private const val STOP = "(()=>{const p=$PICKER;if(p)p.stop()})()"
-        private const val PLAYERS = "[...document.querySelectorAll('video,audio,video source,audio source')]" +
-            ".flatMap(e=>[e.currentSrc,e.src]).filter(Boolean).slice(0,100).map(String)"
-        private const val VIDEO_SIZE = "(()=>{const a=[...document.querySelectorAll('video')]," +
-            "v=a.find(v=>!v.paused)||a[0];return v?[v.videoWidth,v.videoHeight]:null})()"
+        // Filtered before the limit, so that one huge data: address doesn't lose the whole list.
+        private val PLAYERS = bounded(
+            "[...document.querySelectorAll('video,audio,video source,audio source')]" +
+                ".flatMap(e=>[e.currentSrc,e.src]).map(String)" +
+                ".filter(u=>/^https?:/.test(u)&&u.length<=8000).slice(0,100).join('\\n')",
+            1_000_000,
+        )
+        private val VIDEO_SIZE = bounded(
+            "(()=>{const a=[...document.querySelectorAll('video')]," +
+                "v=a.find(v=>!v.paused)||a[0];return v?v.videoWidth+'x'+v.videoHeight:null})()",
+            20,
+        )
     }
 }

@@ -227,7 +227,7 @@ class Sync(
 
     private fun snapshot(): SyncData {
         val rows = db.bookmarks()
-        // The database stops at this many, and the missing ones would look deleted.
+        // More than a sync file may hold; leaving some out would make them look deleted.
         if (rows.size >= SyncData.MAX_BOOKMARKS) throw SyncException(Problem.TOO_MUCH)
         return SyncData(
             rows.mapNotNull { SyncData.bookmark(it.url, it.title, it.folder, it.time) }.toMap(),

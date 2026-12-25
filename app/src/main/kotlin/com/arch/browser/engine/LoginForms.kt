@@ -29,10 +29,10 @@ var user=all.filter(function(e){return names(e)&&/username/.test(e.autocomplete)
     private const val HERE = "'use strict';" +
         "if(location.protocol!=='https:'||location.host!==host||window!==window.top)return 'moved';"
 
-    /** What the user typed, as `["user","password"]`, or "moved". With several passwords (old, new, repeated) the last one counts. */
+    /** What the user typed, as "user\npassword", or "moved", or null. With several passwords (old, new, repeated) the last one counts. */
     fun read(host: String): String = "(function(host){$HERE" +
         "return (function(){$FIND var p=passwords.filter(function(e){return e.value}).pop()||passwords[0];" +
-        "var u=p?userFor(p):user;return [u?u.value:'',p?p.value:'']})()})(${JSONObject.quote(host)})"
+        "var u=p?userFor(p):user;return ${bounded("[u?u.value:'',p?p.value:''].join('\\n')", 10_000)}})()})(${JSONObject.quote(host)})"
 
     /**
      * Fills only on a page of [host].

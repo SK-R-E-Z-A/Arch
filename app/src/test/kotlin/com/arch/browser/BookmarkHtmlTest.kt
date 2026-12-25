@@ -134,9 +134,9 @@ class BookmarkHtmlTest {
         assertEquals(1, urls("<a href=$base${"y".repeat(8_000 - base.length)}>x</a>").size)
         assertEquals(0, urls("<a href=$base${"y".repeat(8_001 - base.length)}>x</a>").size)
 
-        val many = BookmarkHtml.read((1..10_050).joinToString("") { "<a href=http://$it.example>$it</a>" })
-        assertEquals(10_000, many.size)
-        assertEquals("10000", many.last().title)
+        val many = BookmarkHtml.read((1..50_050).joinToString("") { "<a href=http://$it.example>$it</a>" })
+        assertEquals(50_000, many.size)
+        assertEquals("50000", many.last().title)
 
         val same = BookmarkHtml.read("<a href=http://x.example>first</a><a href=http://x.example>second</a>")
         assertEquals("first", same.single().title)

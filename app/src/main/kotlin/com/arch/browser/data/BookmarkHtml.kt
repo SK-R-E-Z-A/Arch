@@ -3,7 +3,8 @@ package com.arch.browser.data
 /** The Netscape bookmark file that every browser can import and export. */
 object BookmarkHtml {
 
-    private const val MAX_BOOKMARKS = 10_000
+    // ponytail: only bounds a hostile file (imports are capped at 20 MB); raise it if someone really has more.
+    private const val MAX_BOOKMARKS = 50_000
     private const val MAX_NAME = 200
     private const val MAX_URL = 8_000
     private const val MAX_DEPTH = 20

@@ -193,21 +193,32 @@ class LoginsActivity : ListScreen(R.string.passwords_title, R.string.passwords_e
         }
     }
 
-    private fun askExport() =
-        confirm(getString(R.string.passwords_export), getString(R.string.passwords_export_message), R.string.passwords_export_ok) {
-            unlock.run { pick(exportFile, "Arch passwords.csv") }
+    // Checked before the picker: it may hand back an existing file, which must not be touched for nothing.
+    private fun askExport() {
+        lifecycleScope.launch {
+            val any = withContext(Dispatchers.IO) { logins.all().any { logins.password(it) != null } }
+            if (!any) return@launch toast(R.string.passwords_export_nothing)
+            confirm(getString(R.string.passwords_export), getString(R.string.passwords_export_message), R.string.passwords_export_ok) {
+                unlock.run { pick(exportFile, "Arch passwords.csv") }
+            }
         }
+    }
 
     private fun writeFile(uri: Uri) {
         lifecycleScope.launch {
             val message = withContext(Dispatchers.IO) {
                 val all = logins.all()
                 val readable = all.mapNotNull { login -> logins.password(login)?.let { PlainLogin(login.host, login.username, it) } }
+                val bytes = Csv.write(readable).toByteArray()
+                var opened = false
                 val written = readable.isNotEmpty() && runCatching {
-                    (contentResolver.openOutputStream(uri, "wt") ?: throw IOException()).use { it.write(Csv.write(readable).toByteArray()) }
+                    val out = contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
+                    opened = true
+                    out.use { it.write(bytes) }
                 }.isSuccess
-                // Leave no empty or half a file behind.
-                if (!written) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                // Until the stream is open, the picked file may be an older backup that is still whole. Once "wt"
+                // has opened it, the old content is gone, and half a file with passwords must not stay.
+                if (opened && !written) runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
                 when {
                     written -> getString(R.string.passwords_exported, readable.size, all.size - readable.size)
                     readable.isEmpty() -> getString(R.string.passwords_export_nothing)

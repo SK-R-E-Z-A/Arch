@@ -45,14 +45,14 @@ object PageFile {
         val key = "arch" + UUID.randomUUID().toString().replace("-", "")
         try {
             ask(wv, start(key, JSONObject.quote(url)))
-            val info = withTimeoutOrNull(60_000) { ready(wv, key) } ?: return null
-            val length = info.optInt("length", -1)
+            val (_, size, type, name) = withTimeoutOrNull(60_000) { ready(wv, key) } ?: return null
+            val length = size.toIntOrNull() ?: -1
             if (length < 0 || length % 4 != 0 || length > MAX / 3 * 4 + 4) return null
-            val mime = info.optString("type").take(100)
-            return downloads.save(info.optString("name").take(500), mime, private) { out ->
+            return downloads.save(name.take(500), type.take(100), private) { out ->
                 var at = 0
                 while (at < length) {
-                    val piece = withContext(Dispatchers.Main) { ask(wv, "window.$key.data.slice($at,${at + PIECE})") } as? String
+                    val js = bounded("window.$key.data.slice($at,${at + PIECE})", PIECE)
+                    val piece = withContext(Dispatchers.Main) { ask(wv, js) } as? String
                     if (piece == null || piece.length != minOf(PIECE, length - at)) throw IOException("The page is gone")
                     out.write(Base64.decode(piece, Base64.DEFAULT))
                     at += piece.length
@@ -70,17 +70,25 @@ object PageFile {
             "r.onload=()=>{s.data=b.size?r.result.slice(r.result.indexOf(',')+1):'';s.state='ready'};" +
             "r.onerror=()=>{s.state='failed'};r.readAsDataURL(b)}).catch(()=>{s.state='failed'})})()"
 
-    /** Wait for the page to finish reading; null if it failed or has gone away. */
-    private suspend fun ready(wv: WebView, key: String): JSONObject? {
-        suspend fun state() = ask(
-            wv, "(()=>{const s=window.$key;return s?{state:s.state||'',name:s.name,type:s.type,length:s.data?s.data.length:0}:null})()",
-        ) as? JSONObject
+    /**
+     * Wait for the page to finish reading; null if it failed or has gone away. Else state, length, type and name,
+     * one string so that [bounded] can limit it. The name is last: it may hold a line break.
+     */
+    private suspend fun ready(wv: WebView, key: String): List<String>? {
+        suspend fun state() = (ask(
+            wv,
+            bounded(
+                "(()=>{const s=window.$key;return s?[s.state||'',s.data?s.data.length:0," +
+                    "(''+(s.type||'')).slice(0,100),(''+(s.name||'')).slice(0,500)].join('\\n'):null})()",
+                1_000,
+            ),
+        ) as? String)?.split('\n', limit = 4)
         var s = state()
-        while (s != null && s.optString("state").isEmpty()) {
+        while (s != null && s[0].isEmpty()) {
             delay(150)
             s = state()
         }
-        return s?.takeIf { it.optString("state") == "ready" }
+        return s?.takeIf { it.size == 4 && it[0] == "ready" }
     }
 
     /** Never answered once the WebView is destroyed, hence the time limit. */

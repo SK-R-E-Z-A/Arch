@@ -215,7 +215,7 @@ class PageScripts(
     fun hasCommands(wv: WebView?): Boolean = pages[wv]?.commands?.isNotEmpty() == true
 
     /** The commands of the document now open. The page itself is asked which one that is, as no callback order can tell. */
-    fun commands(wv: WebView, then: (List<Command>) -> Unit) = wv.evaluateJavascript("''+performance.timeOrigin") { json ->
+    fun commands(wv: WebView, then: (List<Command>) -> Unit) = wv.evaluateJavascript(bounded("''+performance.timeOrigin", 40)) { json ->
         val doc = runCatching { JSONTokener(json).nextValue() as? String }.getOrNull()
         then(pages[wv]?.commands?.values.orEmpty().filter { it.doc == doc })
     }

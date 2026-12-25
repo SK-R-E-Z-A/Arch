@@ -1,6 +1,7 @@
 package com.arch.browser
 
 import com.arch.browser.data.ArchDatabase
+import com.arch.browser.data.Folders
 import com.arch.browser.data.PageRecord
 import com.arch.browser.ui.LibraryItem
 import com.arch.browser.ui.groupByDay
@@ -50,6 +51,13 @@ class LibraryTest {
         db.removeBookmark(url)
         assertFalse(db.isBookmarked(url))
         assertEquals(1, db.history().size)
+    }
+
+    @Test fun `no bookmark is left out of a large collection`() {
+        db.putBookmarks((0..10_000).map { PageRecord(0, "https://$it.example/", "", it.toLong(), if (it == 0) "Old" else "") })
+        assertEquals(10_001, db.bookmarks().size)
+        assertEquals(1, db.bookmarks(folder = "Old").size)
+        assertEquals(1, Folders.counts(db.bookmarks())["Old"])
     }
 
     @Test fun `groups by local calendar day`() {

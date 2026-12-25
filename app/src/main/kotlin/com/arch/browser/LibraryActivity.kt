@@ -205,7 +205,7 @@ class LibraryActivity : AppCompatActivity() {
         listOf(
             // Some file managers don't know .html files as text/html.
             getString(R.string.library_import) to { pick { importer.launch(arrayOf("text/html", "text/plain", "application/octet-stream")) } },
-            getString(R.string.library_export) to { pick { exporter.launch("bookmarks.html") } },
+            getString(R.string.library_export) to { askExport() },
         ),
     )
 
@@ -213,6 +213,14 @@ class LibraryActivity : AppCompatActivity() {
         launch()
     } catch (e: ActivityNotFoundException) { // no file picker on this phone
         toast(R.string.no_app)
+    }
+
+    // Checked before the picker: it may hand back an existing file, which "nothing" would overwrite.
+    private fun askExport() {
+        lifecycleScope.launch {
+            if (withContext(Dispatchers.IO) { db.bookmarks().isEmpty() }) return@launch toast(R.string.library_empty)
+            pick { exporter.launch("bookmarks.html") }
+        }
     }
 
     /** Adds what is new; bookmarks that exist already keep their title and folder. */
@@ -241,9 +249,11 @@ class LibraryActivity : AppCompatActivity() {
             val count = withContext(Dispatchers.IO) {
                 fileOrNull {
                     val all = db.bookmarks()
+                    // Built first: a failure here must not leave the picked file truncated.
+                    val bytes = BookmarkHtml.write(all).toByteArray()
                     // "wt": the user may have picked an existing, longer file.
                     val stream = contentResolver.openOutputStream(file, "wt") ?: throw IOException("no access")
-                    stream.use { it.write(BookmarkHtml.write(all).toByteArray()) }
+                    stream.use { it.write(bytes) }
                     all.size
                 }
             }

@@ -69,6 +69,7 @@
         android:importantForAutofill="no"
         android:inputType="textMultiLine|textNoSuggestions"
         android:padding="16dp"
+        android:saveEnabled="false"
         android:scrollbars="vertical"
         android:textColor="@color/text_primary"
         android:textColorHint="@color/text_secondary"

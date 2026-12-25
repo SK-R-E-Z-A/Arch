@@ -141,7 +141,8 @@
           const r = chosen.getBoundingClientRect();
           let html = chosen.outerHTML;
           if (chosen.contains(sheet)) html = html.split(sheet.outerHTML).join('');
-          return { selector: selector(chosen), tag: chosen.localName, width: Math.round(r.width), height: Math.round(r.height), html: html.slice(0, 100000) };
+          // One string, so that the browser can limit it. The selector and tag have no line break; html comes last.
+          return [selector(chosen), chosen.localName.slice(0, 60), Math.round(r.width), Math.round(r.height), html.slice(0, 100000)].join('\n');
         } catch (e) { return null; }
       },
       stop() {
@@ -156,7 +157,7 @@
     if (window[KEY] !== state) return false;
     for (const type of EVENTS) addEventListener(type, onEvent, OPTIONS);
     follow();
-    return sheet.isConnected;
+    return sheet.isConnected === true; // the page may have replaced createElement
   } catch (e) {
     return false;
   }

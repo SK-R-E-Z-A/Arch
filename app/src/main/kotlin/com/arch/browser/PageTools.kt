@@ -13,6 +13,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.arch.browser.engine.Speaker
+import com.arch.browser.engine.bounded
 import com.arch.browser.tab.TabModel
 import com.arch.browser.util.UrlUtils
 import org.json.JSONTokener
@@ -61,7 +62,7 @@ class PageTools(
 
     fun readAloud(wv: WebView) {
         stopReading()
-        wv.evaluateJavascript("document.body ? document.body.innerText : ''") { json ->
+        wv.evaluateJavascript(bounded("document.body?document.body.innerText.slice(0,1000000):''", 1_000_000)) { json ->
             val text = JSONTokener(json ?: "\"\"").nextValue() as? String
             say(R.string.reading, R.string.stop, ::stopReading)
             speaker = Speaker(activity, text.orEmpty()) { ok ->

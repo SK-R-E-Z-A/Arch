@@ -4,7 +4,6 @@ import android.app.Activity
 import android.text.InputType
 import android.text.method.PasswordTransformationMethod
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.CheckBox
 import android.widget.EditText
@@ -19,12 +18,6 @@ import com.arch.browser.data.PlainLogin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Like show(), but kept out of screenshots and the list of recent apps. A dialog has its own window, so the activity's flag is not enough. */
-private fun AlertDialog.Builder.showSecure(): AlertDialog = create().apply {
-    window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    show()
-}
 
 /** A field that neither autofill, the keyboard's memory nor saved instance state may keep. */
 private fun Activity.field(@StringRes label: Int, value: String, secret: Boolean) = EditText(this).apply {
@@ -53,7 +46,7 @@ fun Activity.askSecret(title: String, done: (String) -> Unit) {
         .setView(column(input))
         .setPositiveButton(android.R.string.ok) { _, _ -> done(input.text.toString()) }
         .setNegativeButton(android.R.string.cancel, null)
-        .showSecure()
+        .show(secure = true)
 }
 
 /** Show and edit a login. The site can be typed only if [host] is null. */
@@ -73,7 +66,7 @@ fun Activity.editLogin(host: String?, username: String = "", password: String = 
         .setView(if (host == null) column(site, user, pass, show) else column(user, pass, show))
         .setPositiveButton(R.string.save, null)
         .setNegativeButton(android.R.string.cancel, null)
-        .showSecure()
+        .show(secure = true)
     // Set here rather than on the builder, so that a mistake doesn't close the dialog.
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         val typed = site.text.toString().trim()
@@ -106,6 +99,7 @@ fun AppCompatActivity.saveLogin(logins: Logins, login: PlainLogin, id: Long = 0,
             getString(R.string.passwords_replace),
             getString(R.string.passwords_replace_message, name, login.host),
             R.string.passwords_replace_ok,
+            secure = true,
         ) { write() }
     }
 }

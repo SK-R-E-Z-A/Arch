@@ -15,7 +15,7 @@ import com.arch.browser.util.ServiceLocator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
+import org.json.JSONTokener
 
 /** Fills and saves the login of the page on screen. Create it with the activity. */
 class PageLogins(
@@ -60,7 +60,7 @@ class PageLogins(
                 1 -> fill(tab, found[0])
                 else -> activity.choose(host, found.map { login ->
                     login.username.ifEmpty { activity.getString(R.string.passwords_no_user) } to { fill(tab, login) }
-                })
+                }, secure = true)
             }
         }
     }
@@ -89,14 +89,13 @@ class PageLogins(
         wv.evaluateJavascript(LoginForms.read(host)) { json ->
             if (activity.isFinishing) return@evaluateJavascript
             if (json == "\"moved\"" || !shows(tab, host)) return@evaluateJavascript tell(R.string.passwords_page_left)
-            val typed = runCatching { JSONArray(json) }.getOrNull()
-            activity.editLogin(host, typed?.optString(0).orEmpty(), typed?.optString(1).orEmpty()) {
+            val typed = runCatching { JSONTokener(json).nextValue() as? String }.getOrNull()?.split('\n', limit = 2)
+            activity.editLogin(host, typed?.getOrNull(0).orEmpty(), typed?.getOrNull(1).orEmpty()) {
                 // The dialog may have stayed open past the five minutes.
                 unlock.run { activity.saveLogin(logins, it) { tell(R.string.passwords_saved) } }
             }
         }
     }
 
-    // A toast: the snackbar has one line only.
     private fun tell(@StringRes text: Int) = activity.toast(text)
 }

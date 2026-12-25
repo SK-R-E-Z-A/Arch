@@ -182,7 +182,8 @@ class ArchDatabase(context: Context) :
 
     /** All bookmarks matching [query], or only those directly in [folder] if given. */
     fun bookmarks(query: String = "", folder: String? = null): List<PageRecord> =
-        pages("bookmarks", "created_at", query, limit = 10_000).filter { folder == null || it.folder == folder }
+        // No limit (-1): export, folder changes and sync need every one.
+        pages("bookmarks", "created_at", query, limit = -1).filter { folder == null || it.folder == folder }
 
     fun moveBookmark(id: Long, folder: String) {
         val v = ContentValues().apply { put("folder", folder) }

@@ -14,10 +14,14 @@ import com.arch.browser.ui.confirm
 /** Full-screen plain text editor for scripts, styles and rules. */
 class EditorActivity : AppCompatActivity() {
 
+    private var request: Request? = null
+    private lateinit var b: ActivityEditorBinding
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val request = current ?: return finish() // the process was restarted; nobody is waiting any more
-        val b = ActivityEditorBinding.inflate(layoutInflater)
+        this.request = request
+        b = ActivityEditorBinding.inflate(layoutInflater)
         setContentView(b.root)
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
@@ -26,7 +30,8 @@ class EditorActivity : AppCompatActivity() {
         }
         b.title.setText(request.title)
         b.help.setText(request.help)
-        if (savedInstanceState == null) b.text.setText(request.text)
+        b.text.setText(request.draft)
+        b.text.setSelection(request.cursor)
         val leave = {
             if (b.text.text.toString() == request.text) finish()
             else confirm(getString(R.string.discard), getString(R.string.discard_message), R.string.discard) { finish() }
@@ -39,12 +44,25 @@ class EditorActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Kept here, not in the Bundle, which must stay under about 1 MB.
+        request?.let {
+            it.draft = b.text.text.toString()
+            it.cursor = b.text.selectionStart.coerceAtLeast(0)
+        }
+    }
+
     override fun onDestroy() {
-        if (isFinishing) current = null
+        // A late onDestroy must not clear the request of an editor opened since.
+        if (isFinishing && current === request) current = null
         super.onDestroy()
     }
 
-    private class Request(val title: Int, val help: Int, val text: String, val save: (String) -> Unit)
+    private class Request(val title: Int, val help: Int, val text: String, val save: (String) -> Unit) {
+        var draft = text
+        var cursor = 0
+    }
 
     companion object {
         // Handed over in memory: a script can be larger than an Intent may carry.

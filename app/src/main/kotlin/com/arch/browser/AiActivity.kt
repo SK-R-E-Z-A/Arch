@@ -18,6 +18,7 @@ import com.arch.browser.engine.AiCall
 import com.arch.browser.engine.AiClient
 import com.arch.browser.engine.AiException
 import com.arch.browser.engine.AiMessage
+import com.arch.browser.engine.bounded
 import com.arch.browser.ui.askText
 import com.arch.browser.ui.choose
 import com.arch.browser.ui.toast
@@ -35,7 +36,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
 import org.json.JSONTokener
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -317,11 +317,11 @@ internal object AiThread {
             ?: throw AiException(app.getString(R.string.scripts_ai_page_failed))
         // A hung page never answers.
         val json = withTimeoutOrNull(5_000) { evaluate(wv, READ_PAGE) }
-        val read = runCatching { JSONTokener(json ?: "null").nextValue() as? JSONArray }.getOrNull()
+        val read = runCatching { JSONTokener(json ?: "null").nextValue() as? String }.getOrNull()?.split('\n', limit = 2)
         // The address comes from the document that gave the text: while the next page loads, the tab already
         // shows its address but still holds the old document.
-        if (openPage() != page || (read != null && read.optString(0) != page.url)) throw pageChanged(app)
-        return read?.optString(1)?.take(AiClient.MAX_PAGE)?.ifBlank { null }
+        if (openPage() != page || (read != null && read[0] != page.url)) throw pageChanged(app)
+        return read?.getOrNull(1)?.take(AiClient.MAX_PAGE)?.ifBlank { null }
             ?: throw AiException(app.getString(R.string.scripts_ai_page_failed))
     }
 
@@ -334,8 +334,11 @@ internal object AiThread {
         wv.evaluateJavascript(js) { if (c.isActive) c.resume(it) }
     }
 
-    private const val READ_PAGE =
-        "[location.href, document.body ? document.body.innerText.slice(0, ${AiClient.MAX_PAGE}) : '']"
+    /** The address and the text, one string so that [bounded] can limit it. */
+    private val READ_PAGE = bounded(
+        "location.href+'\\n'+(document.body?document.body.innerText.slice(0,${AiClient.MAX_PAGE}):'')",
+        AiClient.MAX_PAGE + 10_000,
+    )
 
     private fun explain(app: Context, e: Exception): String {
         val host = AiClient.endpoint(ServiceLocator.prefs.aiUrl)?.host.orEmpty()
