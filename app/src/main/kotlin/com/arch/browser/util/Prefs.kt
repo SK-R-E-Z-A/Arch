@@ -15,6 +15,41 @@ class Prefs(context: Context) {
     var darkPages: Boolean by bool("dark_pages", true)
     var clearOnStart: Boolean by bool("clear_on_start", false)
 
+    /** 0 dark, 1 light, 2 like the phone. */
+    var theme: Int by int("theme", 0)
+    var autoHide: Boolean by bool("auto_hide", false)
+    var imagesOnWifiOnly: Boolean by bool("wifi_images", false)
+    var doNotTrack: Boolean by bool("do_not_track", false)
+    var forceZoom: Boolean by bool("force_zoom", false)
+    var thirdPartyCookies: Boolean by bool("third_party_cookies", false)
+    var pageCss: String by string("page_css", "")
+
+    /** One "keyword address" per line; %s in the address is what follows the keyword. */
+    var searchWords: String by string("search_words", UrlUtils.SEARCH_WORDS)
+
+    /** Own ad rules, one per line, and the addresses of subscribed lists. */
+    var adRules: String by string("ad_rules", "")
+    var adLists: String by string("ad_lists", "")
+
+    var aiUrl: String by string("ai_url", "")
+    var aiModel: String by string("ai_model", "")
+    var aiPrompt: String by string("ai_prompt", "")
+    /** Encrypted, see [Secrets]. */
+    var aiKey: String by string("ai_key", "")
+
+    var davUrl: String by string("dav_url", "")
+    var davUser: String by string("dav_user", "")
+    var davPassword: String by string("dav_password", "")
+    /** What both sides held after the last sync; the common ancestor for the next merge. */
+    var davBase: String by string("dav_base", "")
+
+    /** The user's answer for [host] and "camera", "microphone" or "location"; null if never asked. */
+    fun permission(host: String, what: String): Boolean? =
+        if (sp.contains("perm|$what|$host")) sp.getBoolean("perm|$what|$host", false) else null
+
+    fun setPermission(host: String, what: String, allowed: Boolean?) =
+        sp.edit().run { if (allowed == null) remove("perm|$what|$host") else putBoolean("perm|$what|$host", allowed) }.apply()
+
     /** Hosts where the user switched ad blocking off. */
     fun adsAllowedOn(host: String?): Boolean = host != null && host in adsAllowed()
 
@@ -24,11 +59,16 @@ class Prefs(context: Context) {
     private fun adsAllowed(): Set<String> = sp.getStringSet(ADS, null).orEmpty()
 
     fun toUrl(input: String): String =
-        UrlUtils.toUrlOrSearch(input, UrlUtils.ENGINES.getOrElse(searchEngine) { UrlUtils.ENGINES[0] }.second)
+        UrlUtils.shortcut(input, searchWords) ?: UrlUtils.toUrlOrSearch(input, UrlUtils.ENGINES.getOrElse(searchEngine) { UrlUtils.ENGINES[0] }.second)
 
     private fun int(key: String, default: Int) = object : ReadWriteProperty<Any?, Int> {
         override fun getValue(thisRef: Any?, property: KProperty<*>) = sp.getInt(key, default)
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) = sp.edit().putInt(key, value).apply()
+    }
+
+    private fun string(key: String, default: String) = object : ReadWriteProperty<Any?, String> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = sp.getString(key, default)!!
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) = sp.edit().putString(key, value).apply()
     }
 
     private fun bool(key: String, default: Boolean) = object : ReadWriteProperty<Any?, Boolean> {

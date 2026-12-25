@@ -14,6 +14,19 @@ object UrlUtils {
         "Brave" to "https://search.brave.com/search?q=",
     )
 
+    const val SEARCH_WORDS = """w https://en.wikipedia.org/w/index.php?search=%s
+yt https://m.youtube.com/results?search_query=%s
+g https://www.google.com/search?q=%s
+gh https://github.com/search?q=%s"""
+
+    /** "w cats" with a line "w https://…?search=%s" in [words] becomes that address; null if no keyword matches. */
+    fun shortcut(input: String, words: String): String? {
+        val (word, rest) = input.trim().split(Regex("\\s+"), limit = 2).takeIf { it.size == 2 } ?: return null
+        val line = words.lines().map { it.trim().split(Regex("\\s+"), limit = 2) }
+            .firstOrNull { it.size == 2 && it[0].equals(word, ignoreCase = true) } ?: return null
+        return line[1].replace("%s", Uri.encode(rest)).takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    }
+
     private val SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")
 
     /** Turn omnibox text into either a URL to load or a search URL. */
@@ -32,6 +45,13 @@ object UrlUtils {
         Uri.parse(url).host
     } catch (e: Exception) {
         null
+    }
+
+    /** Is one host the other, or below it? "www." does not count. ponytail: no public-suffix list, so a.co.uk is fine but co.uk itself would match all. */
+    fun sameSite(a: String?, b: String?): Boolean {
+        val x = a?.lowercase()?.removePrefix("www.") ?: return false
+        val y = b?.lowercase()?.removePrefix("www.") ?: return false
+        return x == y || x.endsWith(".$y") || y.endsWith(".$x")
     }
 
     /** Short label for the omnibox: host without "www.", or the raw string for non-http. */

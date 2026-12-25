@@ -2,6 +2,7 @@ package com.arch.browser.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
@@ -55,10 +56,28 @@ class ArchDatabase(context: Context) :
                 "domain TEXT PRIMARY KEY NOT NULL," +
                 "data TEXT)"
         )
+        version2(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 only. Future migrations are added here.
+        if (oldVersion < 2) version2(db)
+    }
+
+    private fun version2(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE bookmarks ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
+        db.execSQL(
+            "CREATE TABLE downloads(_id INTEGER PRIMARY KEY AUTOINCREMENT,url TEXT NOT NULL,name TEXT NOT NULL," +
+                "mime TEXT,agent TEXT,target TEXT NOT NULL,total INTEGER NOT NULL,done INTEGER NOT NULL," +
+                "tag TEXT,state INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE TABLE scripts(_id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT NOT NULL," +
+                "enabled INTEGER NOT NULL DEFAULT 1,resources TEXT NOT NULL DEFAULT '{}',data TEXT NOT NULL DEFAULT '{}')"
+        )
+        db.execSQL(
+            "CREATE TABLE logins(_id INTEGER PRIMARY KEY AUTOINCREMENT,host TEXT NOT NULL,username TEXT NOT NULL," +
+                "secret TEXT NOT NULL,UNIQUE(host,username))"
+        )
     }
 
     // ---- tabs ----
@@ -161,7 +180,27 @@ class ArchDatabase(context: Context) :
 
     // ---- bookmarks ----
 
-    fun bookmarks(query: String = ""): List<PageRecord> = pages("bookmarks", "created_at", query)
+    /** All bookmarks matching [query], or only those directly in [folder] if given. */
+    fun bookmarks(query: String = "", folder: String? = null): List<PageRecord> =
+        pages("bookmarks", "created_at", query, limit = 10_000).filter { folder == null || it.folder == folder }
+
+    fun moveBookmark(id: Long, folder: String) {
+        val v = ContentValues().apply { put("folder", folder) }
+        writableDatabase.update("bookmarks", v, "_id=?", arrayOf(id.toString()))
+    }
+
+    /** Add or overwrite many bookmarks at once, by URL. */
+    fun putBookmarks(pages: List<PageRecord>) = transaction { db ->
+        for (p in pages) {
+            val v = ContentValues().apply {
+                put("url", p.url)
+                put("title", p.title)
+                put("folder", p.folder)
+                put("created_at", p.time)
+            }
+            if (db.update("bookmarks", v, "url=?", arrayOf(p.url)) == 0) db.insert("bookmarks", null, v)
+        }
+    }
 
     fun renameBookmark(id: Long, title: String) {
         val v = ContentValues().apply { put("title", title) }
@@ -187,18 +226,45 @@ class ArchDatabase(context: Context) :
         writableDatabase.delete("bookmarks", "url=?", arrayOf(url))
     }
 
+    private inline fun transaction(block: (SQLiteDatabase) -> Unit) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            block(db)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // ---- downloads, scripts, logins ----
+
+    /** Insert (id<=0) or update a row; returns its id. */
+    fun put(table: String, id: Long, values: ContentValues): Long =
+        if (id > 0) id.also { writableDatabase.update(table, values, "_id=?", arrayOf(id.toString())) }
+        else writableDatabase.insertWithOnConflict(table, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+
+    fun delete(table: String, id: Long) {
+        writableDatabase.delete(table, "_id=?", arrayOf(id.toString()))
+    }
+
+    fun <T> all(table: String, order: String, read: (Cursor) -> T): List<T> =
+        readableDatabase.query(table, null, null, null, null, null, order).use { c ->
+            buildList { while (c.moveToNext()) add(read(c)) }
+        }
+
     // ponytail: newest 1000 rows; search still reaches older ones. Add paging if that ever pinches.
     private fun pages(table: String, timeColumn: String, query: String, limit: Int = 1000): List<PageRecord> {
         val like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         val out = ArrayList<PageRecord>()
         readableDatabase.rawQuery(
-            "SELECT _id,url,title,$timeColumn FROM $table " +
+            "SELECT _id,url,title,$timeColumn,${if (table == "bookmarks") "folder" else "''"} FROM $table " +
                 "WHERE title LIKE ?1 ESCAPE '\\' OR url LIKE ?1 ESCAPE '\\' " +
                 "ORDER BY $timeColumn DESC,_id DESC LIMIT $limit",
             arrayOf(like)
         ).use { c ->
             while (c.moveToNext()) {
-                out.add(PageRecord(c.getLong(0), c.getString(1), c.getString(2) ?: "", c.getLong(3)))
+                out.add(PageRecord(c.getLong(0), c.getString(1), c.getString(2) ?: "", c.getLong(3), c.getString(4)))
             }
         }
         return out
@@ -206,6 +272,6 @@ class ArchDatabase(context: Context) :
 
     companion object {
         private const val NAME = "arch.db"
-        private const val VERSION = 1
+        private const val VERSION = 2
     }
 }
