@@ -1,16 +1,23 @@
 package com.arch.browser.tab
 
+import android.graphics.Bitmap
 import android.net.Uri
+import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import com.arch.browser.engine.ContentBlocker
 
 /**
  * Callbacks the WebView clients fire into. Implemented by [TabManager], which owns
  * persistence and forwards UI-facing events to the current [BrowserUiDelegate].
  */
 interface WebCallbacks {
-    val blocker: ContentBlocker
+    /** Is [host] an ad or tracker that should be blocked on a page of [pageHost]? Any thread. */
+    fun blocks(pageHost: String?, host: String?): Boolean
+    fun icon(tab: TabModel, icon: Bitmap)
+    /** The page's renderer process died; its WebView is unusable. */
+    fun rendererGone(tab: TabModel)
+    /** Show [view] (a video) over everything, or leave that mode if null. */
+    fun fullscreen(view: View?, callback: WebChromeClient.CustomViewCallback?)
     fun progress(tab: TabModel, progress: Int)
     fun started(tab: TabModel, url: String)
     fun finished(tab: TabModel, url: String, title: String?)
@@ -34,6 +41,9 @@ interface BrowserUiDelegate {
     fun onUrlChanged(tabId: Long, url: String)
     fun onTabMetaChanged()
     fun onInsecure(tabId: Long, httpUrl: Uri, secureFailed: Boolean)
+    fun onLongPress(link: String?, image: String?)
+    fun onRendererGone()
+    fun onFullscreen(view: View?, callback: WebChromeClient.CustomViewCallback?)
     fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?)
     fun chooseFiles(result: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean
     fun openExternal(uri: Uri): Boolean

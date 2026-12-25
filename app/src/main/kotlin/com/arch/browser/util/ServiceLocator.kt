@@ -24,9 +24,11 @@ object ServiceLocator {
 
     val contentBlocker: ContentBlocker by lazy { ContentBlocker(ctx()) }
 
+    val prefs: Prefs by lazy { Prefs(ctx()) }
+
     // TabManager is created on first UI use, not eagerly, so a background trim never spins it up.
     private var _tabManager: TabManager? = null
     val tabManager: TabManager
-        get() = _tabManager ?: TabManager(ctx(), database, contentBlocker).also { _tabManager = it }
+        get() = _tabManager ?: TabManager(ctx(), database, contentBlocker, prefs).also { _tabManager = it }
     val tabManagerOrNull: TabManager? get() = _tabManager
 }

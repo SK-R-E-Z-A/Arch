@@ -3,11 +3,13 @@
     <color name="true_black">#000000</color>
     <color name="background">#0A0A0A</color>
     <color name="surface">#141414</color>
-    <color name="surface_variant">#1C1C1C</color>
+    <color name="surface_variant">#1F1F1F</color>
     <color name="crimson">#E50914</color>
-    <color name="crimson_pressed">#FF2A36</color>
+    <!-- Crimson is too dark to read as small text on black. -->
+    <color name="crimson_text">#FF5A61</color>
+    <color name="ripple">#33FFFFFF</color>
     <color name="text_primary">#F5F5F5</color>
-    <color name="text_secondary">#8E8E93</color>
-    <color name="divider">#262626</color>
+    <color name="text_secondary">#A0A0A6</color>
+    <color name="divider">#2A2A2A</color>
     <color name="ic_launcher_background">#0A0A0A</color>
 </resources>

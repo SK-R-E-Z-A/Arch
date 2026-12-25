@@ -67,9 +67,11 @@ class TabManagerTest {
         tabs.webViewFor(tabs.tabs.value[2])
     }
 
-    @Test fun `backgrounding keeps only the active tab live`() {
+    @Test fun `leaving the app keeps tabs loaded, low memory keeps only the active one`() {
         openLive(3)
         tabs.onBackgrounded()
+        assertEquals(2, live().size)
+        tabs.trimToActive()
         assertEquals(listOf(tabs.currentTab()), live())
     }
 
@@ -84,6 +86,47 @@ class TabManagerTest {
         waitUntil("restore") { reborn.tabs.value.size == 3 }
         assertEquals(tabs.tabs.value.map { it.url }, reborn.tabs.value.map { it.url })
         assertEquals(active, reborn.activeId.value)
+    }
+
+    @Test fun `undo brings back the closed tab, and closing all leaves one blank tab`() {
+        val list = openLive(3)
+        tabs.closeTab(list[1].id)
+        tabs.reopenClosed()
+        waitUntil("reopened") { tabs.currentTab()?.url == "https://site1.example/" }
+        assertEquals(3, tabs.tabs.value.size)
+
+        tabs.closeAll()
+        waitUntil("one blank tab") { tabs.tabs.value.singleOrNull()?.url == TabManager.HOME }
+        waitUntil("rows deleted") { db.loadTabs().size == 1 }
+    }
+
+    @Test fun `private pages leave no trace in the database`() {
+        val tab = TabModel(-2, "https://secret.example/", "", isPrivate = true)
+        tabs.finished(tab, tab.url, "Secret")
+        val normal = openLive(1)[0]
+        tabs.finished(normal, normal.url, "Normal")
+        waitUntil("normal page saved") { db.history().isNotEmpty() }
+        assertEquals(listOf("Normal"), db.history().map { it.title })
+    }
+
+    @Test fun `a page that keeps crashing is not reloaded forever`() {
+        val tab = openLive(1)[0]
+        tabs.rendererGone(tab)
+        assertNull(tab.webView)
+        assertEquals("https://site0.example/", tab.url)
+        tabs.webViewFor(tab)
+        tabs.rendererGone(tab)
+        assertEquals(TabManager.HOME, tab.url)
+    }
+
+    @Test fun `ad blocking can be switched off for one site`() {
+        assertTrue(tabs.blocks("news.example", "criteo.com"))
+        val prefs = com.arch.browser.util.Prefs(app)
+        prefs.setAdsAllowed("news.example", true)
+        assertFalse(tabs.blocks("news.example", "criteo.com"))
+        assertTrue(tabs.blocks("other.example", "criteo.com"))
+        prefs.setAdsAllowed("news.example", false)
+        assertTrue(tabs.blocks("news.example", "criteo.com"))
     }
 
     /** Froze the app on a real phone: the second restore replaced the first one's tab. */

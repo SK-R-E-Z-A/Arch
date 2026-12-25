@@ -1,5 +1,6 @@
 package com.arch.browser
 
+import com.arch.browser.engine.Speaker
 import com.arch.browser.util.UrlUtils.displayLabel
 import com.arch.browser.util.UrlUtils.toUrlOrSearch
 import org.junit.Assert.assertEquals
@@ -31,6 +32,15 @@ class UrlUtilsTest {
     }
 
     @Test fun `blank input opens the home page`() = assertEquals("about:blank", toUrlOrSearch("   "))
+
+    @Test fun `long text is split for speech without losing words`() {
+        val text = (1..500).joinToString(" ") { "word$it" }
+        val parts = Speaker.chunks(text, 100)
+        assertEquals(text, parts.joinToString(" "))
+        assertEquals(true, parts.all { it.length in 1..100 })
+        assertEquals(listOf("aaaa", "aa"), Speaker.chunks("aaaaaa", 4))
+        assertEquals(emptyList<String>(), Speaker.chunks("  ", 4))
+    }
 
     @Test fun `labels drop www`() {
         assertEquals("example.com", displayLabel("https://www.example.com/a"))

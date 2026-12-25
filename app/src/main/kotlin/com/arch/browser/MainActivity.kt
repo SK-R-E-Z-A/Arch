@@ -2,15 +2,11 @@ package com.arch.browser
 
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -19,6 +15,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.annotation.StringRes
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -27,22 +24,33 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.arch.browser.data.PageRecord
 import com.arch.browser.databinding.ActivityMainBinding
+import com.arch.browser.databinding.ItemShortcutBinding
 import com.arch.browser.engine.Downloader
 import com.arch.browser.tab.BrowserUiDelegate
 import com.arch.browser.tab.TabManager
 import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebViewPool
+import com.arch.browser.ui.LibraryAdapter
+import com.arch.browser.ui.LibraryItem
+import com.arch.browser.ui.MenuSheet
 import com.arch.browser.ui.TabAdapter
+import com.arch.browser.ui.show
+import com.arch.browser.util.BrowsingData
 import com.arch.browser.util.ServiceLocator
 import com.arch.browser.util.UrlUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.InetAddress
 
 class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
@@ -65,6 +73,15 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             else -> tabs.loadInActive(url)
         }
     }
+
+    private val tools = PageTools(this) { text, action, onAction -> showSnackbar(getString(text), action, onAction) }
+
+    private val recent = LibraryAdapter(onOpen = { go(it.url) }, onLongPress = { onLongPress(it.url, null) })
+    private val suggestions = LibraryAdapter(onOpen = { go(it.url) }, onLongPress = { onLongPress(it.url, null) })
+    private var suggestJob: Job? = null
+    private var loading = false
+    private var fullscreen = false
+    private var videoCallback: WebChromeClient.CustomViewCallback? = null
 
     private val downloader by lazy { Downloader(this) }
     private val downloadDone = object : BroadcastReceiver() {
@@ -115,10 +132,16 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             items = emptyList(),
             activeId = -1L,
             onSelect = { id -> tabs.select(id); closeSheet() },
-            onClose = { id -> tabs.closeTab(id); refreshSheet() },
+            onClose = ::closeTab,
         )
         binding.rvTabs.layoutManager = LinearLayoutManager(this)
         binding.rvTabs.adapter = tabAdapter
+        binding.homeRecent.layoutManager = LinearLayoutManager(this)
+        binding.homeRecent.adapter = recent
+        // Best match next to the keyboard, where the thumb is.
+        binding.suggestions.layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, true)
+        binding.suggestions.adapter = suggestions
+        binding.btnNewPrivate.visibility = if (tabs.supportsPrivate) View.VISIBLE else View.GONE
 
         // Exported because DownloadManager broadcasts from its own process; ids are checked against ours.
         ContextCompat.registerReceiver(
@@ -130,17 +153,33 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
         tabs.delegate = this
         observeState()
-        // Fold any cold-launch URL into restore() so it runs as one coroutine (no stray tab).
-        tabs.restore(pendingUrl)
+        lifecycleScope.launch {
+            if (!startedOnce && ServiceLocator.prefs.clearOnStart) BrowsingData.clear(applicationContext)
+            startedOnce = true
+            // Fold any cold-launch URL into restore() so it runs as one coroutine (no stray tab).
+            tabs.restore(pendingUrl)
+        }
     }
 
     private fun wireChrome() {
         binding.btnBack.setOnClickListener { currentWebView()?.takeIf { it.canGoBack() }?.goBack() }
+        binding.btnReload.setOnClickListener {
+            if (loading) currentWebView()?.stopLoading() else currentWebView()?.reload()
+        }
+        binding.btnSite.setOnClickListener {
+            tabs.currentTab()?.takeIf { it.url.startsWith("http") }?.let { tools.pageInfo(it.webView, it) }
+        }
+        binding.homeSearch.setOnClickListener {
+            binding.urlBar.requestFocus()
+            inputMethods().showSoftInput(binding.urlBar, 0)
+        }
         binding.btnTabs.setOnClickListener { openSheet() }
-        binding.btnMenu.setOnClickListener { showMenu(it) }
+        binding.btnMenu.setOnClickListener { showMenu() }
         binding.btnNewTab.setOnClickListener { tabs.newTab(); closeSheet() }
         binding.btnCloseSheet.setOnClickListener { closeSheet() }
-        binding.sheetScrim.setOnClickListener { closeSheet() }
+        binding.btnNewPrivate.setOnClickListener { tabs.newTab(private = true); closeSheet() }
+        binding.btnSheetMenu.setOnClickListener { showTabsMenu(it) }
+        wireFindBar()
 
         binding.urlBar.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
@@ -151,12 +190,26 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             } else false
         }
         binding.urlBar.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) binding.urlBar.selectAll()
+            val url = tabs.currentTab()?.url.orEmpty()
+            if (hasFocus) {
+                // At rest the bar shows the site; editing needs the whole address.
+                binding.urlBar.setText(if (url == TabManager.HOME) "" else url)
+                binding.urlBar.selectAll()
+                lookUp(listOf(ServiceLocator.prefs.toUrl("a b")))
+            } else {
+                binding.suggestions.visibility = View.GONE
+                tabs.currentTab()?.let(::updateOmnibox)
+            }
         }
+        binding.urlBar.doAfterTextChanged { if (binding.urlBar.hasFocus()) suggest(it.toString().trim()) }
 
         onBackPressedDispatcher.addCallback(this) {
             when {
+                binding.videoContainer.visibility == View.VISIBLE -> leaveVideo()
+                binding.urlBar.hasFocus() -> stopEditing()
+                binding.findBar.visibility == View.VISIBLE -> closeFind()
                 isSheetOpen() -> closeSheet()
+                fullscreen -> setFullscreen(false)
                 currentWebView()?.canGoBack() == true -> currentWebView()?.goBack()
                 else -> moveTaskToBack(true)
             }
@@ -180,11 +233,13 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     }
 
     private fun attachActive(id: Long) {
-        if (id < 0) return
         val tab = tabs.tab(id) ?: return
-        ensureAttached(tab)
+        closeFind()
+        stopEditing()
+        val wv = ensureAttached(tab)
         updateOmnibox(tab)
         toggleHome(tab.url)
+        showProgress(wv.progress)
         binding.tvTabCount.text = tabs.tabs.value.size.toString()
     }
 
@@ -217,7 +272,11 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private fun submitOmnibox() {
         val raw = binding.urlBar.text?.toString().orEmpty()
         if (raw.isBlank()) return
-        val url = UrlUtils.toUrlOrSearch(raw)
+        go(ServiceLocator.prefs.toUrl(raw))
+    }
+
+    /** Open [url] in the current tab. */
+    private fun go(url: String) {
         val tab = tabs.currentTab() ?: return
         val existed = tab.isLive
         tab.url = url
@@ -225,53 +284,209 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         val wv = ensureAttached(tab)
         if (existed) wv.loadUrl(url) // a freshly created WebView already loaded tab.url
         toggleHome(url)
+        stopEditing()
+    }
+
+    private fun stopEditing() {
         binding.urlBar.clearFocus()
-        hideKeyboard()
+        inputMethods().hideSoftInputFromWindow(binding.urlBar.windowToken, 0)
+    }
+
+    private fun suggest(query: String) {
+        suggestJob?.cancel()
+        if (query.isEmpty() || query == tabs.currentTab()?.url) {
+            binding.suggestions.visibility = View.GONE
+            return
+        }
+        suggestJob = lifecycleScope.launch {
+            val pages = withContext(Dispatchers.IO) { ServiceLocator.database.suggest(query, 6) }
+            suggestions.submit(pages.map { LibraryItem.Page(it) })
+            binding.suggestions.visibility = if (pages.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    /** Resolve hosts likely to be opened next. On a slow network a lookup costs a second or more. */
+    private fun lookUp(urls: List<String>) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            urls.mapNotNull(UrlUtils::host).distinct().forEach { runCatching { InetAddress.getByName(it) } }
+        }
     }
 
     private fun updateOmnibox(tab: TabModel) {
         if (binding.urlBar.hasFocus()) return
-        binding.urlBar.setText(if (tab.url == TabManager.HOME) "" else tab.url)
+        binding.urlBar.setText(UrlUtils.displayLabel(tab.url))
+        val web = tab.url.startsWith("http")
+        binding.btnReload.visibility = if (web) View.VISIBLE else View.GONE
+        binding.btnSite.setImageResource(
+            when {
+                tab.isPrivate -> R.drawable.ic_private
+                !web -> R.drawable.ic_search
+                tab.url.startsWith("https:") -> R.drawable.ic_lock
+                else -> R.drawable.ic_warning
+            }
+        )
     }
 
     private fun toggleHome(url: String) {
-        binding.homeOverlay.visibility =
-            if (url.isEmpty() || url == TabManager.HOME) View.VISIBLE else View.GONE
+        val home = url.isEmpty() || url == TabManager.HOME
+        val private = tabs.currentTab()?.isPrivate == true
+        binding.homeOverlay.visibility = if (home) View.VISIBLE else View.GONE
+        if (home) lifecycleScope.launch { fillHome(private) }
+    }
+
+    private suspend fun fillHome(private: Boolean) {
+        val db = ServiceLocator.database
+        val (saved, visited) = withContext(Dispatchers.IO) {
+            if (private) emptyList<PageRecord>() to emptyList() else db.bookmarks().take(4) to db.recent(4)
+        }
+        binding.homeTitle.setText(if (private) R.string.private_title else R.string.app_name)
+        binding.homePrivate.visibility = if (private) View.VISIBLE else View.GONE
+        binding.homeShortcuts.visibility = if (saved.isEmpty()) View.GONE else View.VISIBLE
+        binding.homeShortcuts.removeAllViews()
+        for (page in saved) {
+            val b = ItemShortcutBinding.inflate(layoutInflater, binding.homeShortcuts, true)
+            b.site.show(page.url)
+            b.label.text = page.title.ifEmpty { UrlUtils.displayLabel(page.url) }
+            b.root.setOnClickListener { go(page.url) }
+            b.root.setOnLongClickListener { onLongPress(page.url, null); true }
+        }
+        binding.homeRecentTitle.visibility = if (visited.isEmpty()) View.GONE else View.VISIBLE
+        recent.submit(visited.map { LibraryItem.Page(it) })
+        lookUp(saved.map { it.url })
+    }
+
+    // ---- find in page ----
+
+    private fun wireFindBar() {
+        binding.findText.doAfterTextChanged { currentWebView()?.findAllAsync(it.toString()) }
+        binding.findText.setOnEditorActionListener { _, _, _ -> currentWebView()?.findNext(true); true }
+        binding.findNext.setOnClickListener { currentWebView()?.findNext(true) }
+        binding.findPrevious.setOnClickListener { currentWebView()?.findNext(false) }
+        binding.findClose.setOnClickListener { closeFind() }
+    }
+
+    private fun openFind() {
+        val wv = currentWebView() ?: return
+        wv.setFindListener { active, count, _ ->
+            binding.findCount.text = if (binding.findText.text.isEmpty()) "" else "${if (count == 0) 0 else active + 1}/$count"
+        }
+        binding.toolbar.visibility = View.GONE
+        binding.findBar.visibility = View.VISIBLE
+        binding.findText.requestFocus()
+        inputMethods().showSoftInput(binding.findText, 0)
+    }
+
+    private fun closeFind() {
+        if (binding.findBar.visibility != View.VISIBLE) return
+        inputMethods().hideSoftInputFromWindow(binding.findText.windowToken, 0)
+        (binding.webContainer.getChildAt(0) as? WebView)?.clearMatches()
+        binding.findText.setText("")
+        binding.findBar.visibility = View.GONE
+        binding.toolbar.visibility = if (fullscreen) View.GONE else View.VISIBLE
+    }
+
+    // ---- full screen ----
+
+    private fun setFullscreen(on: Boolean) {
+        fullscreen = on
+        binding.toolbar.visibility = if (on) View.GONE else View.VISIBLE
+        showSystemBars(!on)
+        if (on) showSnackbar(getString(R.string.exit_full_screen))
+    }
+
+    private fun showSystemBars(show: Boolean) {
+        WindowInsetsControllerCompat(window, binding.root).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (show) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onFullscreen(view: View?, callback: WebChromeClient.CustomViewCallback?) {
+        binding.videoContainer.removeAllViews()
+        videoCallback = callback
+        view?.let(binding.videoContainer::addView)
+        binding.videoContainer.visibility = if (view != null) View.VISIBLE else View.GONE
+        showSystemBars(view == null && !fullscreen)
+    }
+
+    /** Tell the page to leave video full screen; it answers through [onFullscreen]. */
+    private fun leaveVideo() {
+        val callback = videoCallback
+        onFullscreen(null, null)
+        callback?.onCustomViewHidden()
     }
 
     // ---- menu ----
 
-    private fun showMenu(anchor: View) {
-        val wv = currentWebView()
-        val url = tabs.currentTab()?.url.orEmpty()
+    private fun showMenu() {
+        val tab = tabs.currentTab() ?: return
         lifecycleScope.launch {
-            val bookmarked = withContext(Dispatchers.IO) { ServiceLocator.database.isBookmarked(url) }
-            showMenu(anchor, wv, url, bookmarked)
+            val bookmarked = withContext(Dispatchers.IO) { ServiceLocator.database.isBookmarked(tab.url) }
+            if (!isFinishing) menu(tab, bookmarked).show()
         }
     }
 
-    private fun showMenu(anchor: View, wv: WebView?, url: String, bookmarked: Boolean) {
-        PopupMenu(this, anchor, Gravity.END).apply {
-            menuInflater.inflate(R.menu.menu_main, menu)
-            menu.findItem(R.id.action_bookmark).apply {
-                isVisible = url.startsWith("http")
-                if (bookmarked) setTitle(R.string.action_unbookmark)
+    private fun menu(tab: TabModel, bookmarked: Boolean): MenuSheet {
+        val wv = tab.webView
+        val url = tab.url
+        val web = wv != null && url.startsWith("http")
+        val prefs = ServiceLocator.prefs
+        val host = UrlUtils.host(url)
+        val blocking = prefs.blockAds && !prefs.adsAllowedOn(host)
+        val saveLabel = if (bookmarked) R.string.action_unbookmark else R.string.action_bookmark
+        val quick = listOf(
+            MenuSheet.Action(R.drawable.ic_forward, R.string.forward, enabled = wv?.canGoForward() == true) { wv?.goForward() },
+            MenuSheet.Action(R.drawable.ic_bookmark, saveLabel, on = bookmarked, enabled = web) { toggleBookmark(url, tab.title) },
+            MenuSheet.Action(R.drawable.ic_search, R.string.find, enabled = web) { openFind() },
+            MenuSheet.Action(R.drawable.ic_share, R.string.action_share, enabled = web) { tools.share(url) },
+            MenuSheet.Action(R.drawable.ic_link, R.string.action_copy, enabled = web) { tools.copy(url) },
+        )
+        val tiles = buildList {
+            add(MenuSheet.Action(R.drawable.ic_add, R.string.new_tab) { tabs.newTab() })
+            if (tabs.supportsPrivate) {
+                add(MenuSheet.Action(R.drawable.ic_private, R.string.private_tab) { tabs.newTab(private = true) })
             }
-            setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    R.id.action_new_tab -> tabs.newTab()
-                    R.id.action_reload -> wv?.reload()
-                    R.id.action_bookmark -> toggleBookmark(url, tabs.currentTab()?.title.orEmpty())
-                    R.id.action_bookmarks -> library.launch(LibraryActivity.intent(this@MainActivity, history = false))
-                    R.id.action_history -> library.launch(LibraryActivity.intent(this@MainActivity, history = true))
-                    R.id.action_share -> shareUrl(url)
-                    R.id.action_copy -> copyUrl(url)
-                    else -> return@setOnMenuItemClickListener false
+            add(MenuSheet.Action(R.drawable.ic_bookmark, R.string.bookmarks) { openLibrary(history = false) })
+            add(MenuSheet.Action(R.drawable.ic_history, R.string.history) { openLibrary(history = true) })
+            add(MenuSheet.Action(R.drawable.ic_download, R.string.downloads) { tools.downloads() })
+            if (web) {
+                if (prefs.blockAds && host != null) {
+                    add(MenuSheet.Action(R.drawable.ic_shield, R.string.block_ads, on = blocking) {
+                        prefs.setAdsAllowed(host, blocking)
+                        wv?.reload()
+                    })
                 }
-                true
+                add(MenuSheet.Action(R.drawable.ic_desktop, R.string.desktop_site, on = tab.desktop) {
+                    tabs.setDesktop(tab, !tab.desktop)
+                })
+                add(MenuSheet.Action(R.drawable.ic_text_size, R.string.text_size) { chooseTextSize() })
+                add(MenuSheet.Action(R.drawable.ic_speak, R.string.read_aloud, on = tools.isReading) {
+                    if (tools.isReading) tools.stopReading() else tools.readAloud(wv!!)
+                })
+                add(MenuSheet.Action(R.drawable.ic_translate, R.string.translate) { go(tools.translated(url)) })
+                add(MenuSheet.Action(R.drawable.ic_pdf, R.string.save_pdf) { tools.print(wv!!, tab.title) })
+                add(MenuSheet.Action(R.drawable.ic_home, R.string.add_to_home) { tools.addToHome(tab) })
+                add(MenuSheet.Action(R.drawable.ic_fullscreen, R.string.full_screen) { setFullscreen(true) })
             }
-            show()
+            add(MenuSheet.Action(R.drawable.ic_settings, R.string.settings) {
+                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+            })
         }
+        return MenuSheet(this, quick, tiles)
+    }
+
+    private fun openLibrary(history: Boolean) = library.launch(LibraryActivity.intent(this, history))
+
+    private fun chooseTextSize() {
+        val sizes = listOf(80, 100, 120, 140, 160, 200)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.text_size)
+            .setSingleChoiceItems(sizes.map { "$it%" }.toTypedArray(), sizes.indexOf(ServiceLocator.prefs.textZoom)) { d, i ->
+                ServiceLocator.prefs.textZoom = sizes[i]
+                tabs.applyPrefs()
+                d.dismiss()
+            }
+            .show()
     }
 
     private fun toggleBookmark(url: String, title: String) {
@@ -286,21 +501,6 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             }
             showSnackbar(getString(if (added) R.string.bookmark_added else R.string.bookmark_removed))
         }
-    }
-
-    private fun shareUrl(url: String) {
-        if (url.isBlank()) return
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, url)
-        }
-        startActivity(Intent.createChooser(send, null))
-    }
-
-    private fun copyUrl(url: String) {
-        if (url.isBlank()) return
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("url", url))
     }
 
     // ---- tab switcher sheet ----
@@ -322,21 +522,47 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private fun isSheetOpen(): Boolean = binding.tabSheet.visibility == View.VISIBLE
 
     private fun refreshSheet() {
-        tabAdapter.submit(tabs.tabs.value, tabs.activeId.value)
+        val list = tabs.tabs.value
+        binding.sheetTitle.text = resources.getQuantityString(R.plurals.tab_count, list.size, list.size)
+        tabAdapter.submit(list, tabs.activeId.value)
+    }
+
+    private fun closeTab(id: Long) {
+        val private = tabs.tab(id)?.isPrivate == true
+        tabs.closeTab(id)
+        refreshSheet()
+        if (!private) showSnackbar(getString(R.string.tab_closed), R.string.undo) { tabs.reopenClosed() }
+    }
+
+    private fun showTabsMenu(anchor: View) {
+        val active = tabs.currentTab() ?: return
+        val actions = listOf(
+            R.string.duplicate_tab to { tabs.newTab(active.url, active.isPrivate); closeSheet() },
+            R.string.reopen_tab to { tabs.reopenClosed(); closeSheet() },
+            R.string.close_others to { tabs.closeOthers(active.id); refreshSheet() },
+            R.string.close_all to { tabs.closeAll(); closeSheet() },
+        )
+        PopupMenu(this, anchor).apply {
+            actions.forEachIndexed { i, (label, _) -> menu.add(0, i, i, label) }
+            setOnMenuItemClickListener { actions[it.itemId].second(); true }
+            show()
+        }
     }
 
     // ---- BrowserUiDelegate ----
 
     override fun onProgress(tabId: Long, progress: Int) {
-        if (tabId != tabs.activeId.value) return
-        val pb = binding.progress
-        if (progress >= 100) {
-            pb.progress = 100
-            pb.postDelayed({ pb.visibility = View.GONE; pb.progress = 0 }, 180)
-        } else {
-            pb.visibility = View.VISIBLE
-            pb.progress = progress
-        }
+        if (tabId == tabs.activeId.value) showProgress(progress)
+    }
+
+    private fun showProgress(progress: Int) {
+        val now = progress < 100
+        binding.progress.progress = progress
+        binding.progress.visibility = if (now && binding.homeOverlay.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+        if (now == loading) return
+        loading = now
+        binding.btnReload.setImageResource(if (now) R.drawable.ic_close else R.drawable.ic_reload)
+        binding.btnReload.contentDescription = getString(if (now) R.string.stop else R.string.action_reload)
     }
 
     override fun onUrlChanged(tabId: Long, url: String) {
@@ -347,6 +573,38 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     override fun onTabMetaChanged() {
         if (isSheetOpen()) refreshSheet()
+    }
+
+    override fun onRendererGone() {
+        attachActive(tabs.activeId.value)
+        showSnackbar(getString(R.string.page_crashed))
+    }
+
+    /** Long press on a link and/or image of a page, or on a saved page. Both come from the web: open http(s) only. */
+    override fun onLongPress(link: String?, image: String?) {
+        fun web(url: String?) = url?.takeIf { it.startsWith("http:") || it.startsWith("https:") }
+        val private = tabs.currentTab()?.isPrivate == true
+        val actions = buildList<Pair<Int, () -> Unit>> {
+            web(link)?.let { url ->
+                add(R.string.open_background to {
+                    tabs.newTab(url, private, background = true)
+                    showSnackbar(getString(R.string.opened_background))
+                })
+                if (!private && tabs.supportsPrivate) add(R.string.open_private to { tabs.newTab(url, private = true) })
+                add(R.string.action_copy to { tools.copy(url) })
+                add(R.string.action_share to { tools.share(url) })
+            }
+            web(image)?.let { url ->
+                add(R.string.open_image to { tabs.newTab(url, private) })
+                add(R.string.save_image to { onDownload(url, currentWebView()?.settings?.userAgentString, null, null) })
+                add(R.string.share_image to { tools.share(url) })
+            }
+        }
+        if (actions.isEmpty() || isFinishing) return
+        AlertDialog.Builder(this)
+            .setTitle((web(link) ?: image).orEmpty().take(120))
+            .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, i -> actions[i].second() }
+            .show()
     }
 
     override fun onInsecure(tabId: Long, httpUrl: Uri, secureFailed: Boolean) {
@@ -369,7 +627,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             showSnackbar(getString(R.string.insecure_download))
             return
         }
-        val name = downloader.start(url, userAgent, contentDisposition, mimeType)
+        val name = downloader.start(url, userAgent, contentDisposition, mimeType, tabs::cookies)
         showSnackbar(
             if (name == null) getString(R.string.download_unsupported)
             else getString(R.string.download_started, name)
@@ -383,7 +641,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             if (view == null) {
                 showSnackbar(getString(R.string.download_failed, name))
             } else {
-                showSnackbar(getString(R.string.download_done, name)) {
+                showSnackbar(getString(R.string.download_done, name), R.string.open) {
                     try {
                         startActivity(view)
                     } catch (e: Exception) { // no viewer for this type
@@ -431,16 +689,17 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             .ifEmpty { null }
     }
 
-    private fun showSnackbar(text: String, onOpen: (() -> Unit)? = null) {
+    private fun showSnackbar(text: String, @StringRes action: Int = 0, onAction: (() -> Unit)? = null) {
         binding.snackbarText.text = text
-        binding.snackbarAction.visibility = if (onOpen == null) View.GONE else View.VISIBLE
+        binding.snackbarAction.visibility = if (onAction == null) View.GONE else View.VISIBLE
+        if (action != 0) binding.snackbarAction.setText(action)
         binding.snackbarAction.setOnClickListener {
             hideSnackbar.run()
-            onOpen?.invoke()
+            onAction?.invoke()
         }
         binding.snackbar.visibility = View.VISIBLE
         binding.snackbar.removeCallbacks(hideSnackbar)
-        binding.snackbar.postDelayed(hideSnackbar, if (onOpen == null) 2500L else 8000L)
+        binding.snackbar.postDelayed(hideSnackbar, if (onAction == null) 2500L else 6000L)
     }
 
     override fun openExternal(uri: Uri): Boolean {
@@ -488,22 +747,16 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             else -> null
         }?.trim().orEmpty()
-        return if (raw.isNotEmpty()) UrlUtils.toUrlOrSearch(raw) else null
+        return if (raw.isNotEmpty()) ServiceLocator.prefs.toUrl(raw) else null
     }
 
-    // ---- memory + lifecycle ----
-
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            ServiceLocator.tabManagerOrNull?.onBackgrounded()
-        }
-    }
+    // ---- lifecycle ----
 
     override fun onDestroy() {
         if (started) unregisterReceiver(downloadDone)
         fileResult?.onReceiveValue(null)
         insecureDialog?.dismiss()
+        tools.stopReading()
         detachWebView()
         if (isFinishing) tabs.destroyAll()
         super.onDestroy()
@@ -513,8 +766,10 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     private fun currentWebView(): WebView? = tabs.currentTab()?.webView
 
-    private fun hideKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.hideSoftInputFromWindow(binding.urlBar.windowToken, 0)
+    private fun inputMethods() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+
+    private companion object {
+        /** Whether this process has already been through a start; see Prefs.clearOnStart. */
+        var startedOnce = false
     }
 }

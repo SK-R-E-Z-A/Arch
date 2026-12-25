@@ -144,6 +144,13 @@ class ArchDatabase(context: Context) :
     /** Newest first, optionally filtered by a substring of the title or URL. */
     fun history(query: String = ""): List<PageRecord> = pages("history", "updated_at", query)
 
+    /** Address bar and home screen: a few matching pages, bookmarks first. */
+    fun suggest(query: String, limit: Int): List<PageRecord> =
+        (pages("bookmarks", "created_at", query, limit) + pages("history", "updated_at", query, limit))
+            .distinctBy { it.url }.take(limit)
+
+    fun recent(limit: Int): List<PageRecord> = pages("history", "updated_at", "", limit)
+
     fun deleteHistory(id: Long) {
         writableDatabase.delete("history", "_id=?", arrayOf(id.toString()))
     }
@@ -181,13 +188,13 @@ class ArchDatabase(context: Context) :
     }
 
     // ponytail: newest 1000 rows; search still reaches older ones. Add paging if that ever pinches.
-    private fun pages(table: String, timeColumn: String, query: String): List<PageRecord> {
+    private fun pages(table: String, timeColumn: String, query: String, limit: Int = 1000): List<PageRecord> {
         val like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         val out = ArrayList<PageRecord>()
         readableDatabase.rawQuery(
             "SELECT _id,url,title,$timeColumn FROM $table " +
                 "WHERE title LIKE ?1 ESCAPE '\\' OR url LIKE ?1 ESCAPE '\\' " +
-                "ORDER BY $timeColumn DESC,_id DESC LIMIT 1000",
+                "ORDER BY $timeColumn DESC,_id DESC LIMIT $limit",
             arrayOf(like)
         ).use { c ->
             while (c.moveToNext()) {

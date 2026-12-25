@@ -20,7 +20,7 @@ class ArchApplication : Application() {
         super.onTrimMemory(level)
         val tm = ServiceLocator.tabManagerOrNull ?: return
         when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> tm.onBackgrounded()
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> tm.onBackgrounded()
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> tm.trimToActive()
         }
     }

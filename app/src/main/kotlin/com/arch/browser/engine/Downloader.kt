@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.webkit.CookieManager
 import android.webkit.URLUtil
 
 /** Hands downloads to the system DownloadManager, so no bytes ever pass through Arch's process. */
@@ -18,7 +17,7 @@ class Downloader(private val context: Context) {
     private val pending = HashMap<Long, String>()
 
     /** Queue [url]; returns the file name, or null if DownloadManager can't fetch it (blob:, data:, …). */
-    fun start(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?): String? {
+    fun start(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, cookies: (String) -> String?): String? {
         if (!URLUtil.isNetworkUrl(url)) return null
         val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
         return try {
@@ -27,7 +26,7 @@ class Downloader(private val context: Context) {
                 .setMimeType(mimeType)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             userAgent?.let { request.addRequestHeader("User-Agent", it) }
-            CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+            cookies(url)?.let { request.addRequestHeader("Cookie", it) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
             } else {

@@ -8,10 +8,13 @@ import android.os.Build
 import android.view.ContextThemeWrapper
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.arch.browser.BuildConfig
 import com.arch.browser.R
+import com.arch.browser.util.Prefs
 
 /**
  * Builds hardened, low-RAM WebViews and decides how many may stay alive at once.
@@ -22,12 +25,20 @@ import com.arch.browser.R
  * context has the system's light theme, which turns dark mode off and leaves black text on our
  * dark background.
  */
-class WebViewPool(private val appContext: Context) {
+class WebViewPool(private val appContext: Context, private val prefs: Prefs) {
 
-    /** 1 live renderer on low-RAM devices, 2 otherwise (keeps the previous tab warm). */
+    /**
+     * Tabs that stay loaded, so switching to them is instant. They share one renderer process and
+     * are paused off screen; memory pressure drops them (TabManager.trimToActive).
+     */
     val maxLive: Int = run {
         val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        if (am.isLowRamDevice) 1 else 2
+        val memory = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
+        when {
+            am.isLowRamDevice -> 1
+            memory.totalMem < 3_000_000_000L -> 2
+            else -> 4
+        }
     }
 
     private val idleContext = ContextThemeWrapper(appContext, R.style.Theme_Arch)
@@ -35,15 +46,23 @@ class WebViewPool(private val appContext: Context) {
     /** Point [wv] at the Activity showing it, or null once it leaves the screen. */
     fun setHost(wv: WebView, activity: Context?) {
         (wv.context as MutableContextWrapper).baseContext = activity ?: idleContext
+        // An off-screen page must not compete with the visible one for the CPU.
+        if (activity != null) wv.onResume() else wv.onPause()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(): WebView {
+    fun create(profile: String?): WebView {
         val wv = WebView(MutableContextWrapper(idleContext))
+        if (profile != null) WebViewCompat.setProfile(wv, profile) // must come before anything else
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             loadsImagesAutomatically = true
+            // Lay pages out as a real browser does: honour the viewport tag, fit wide pages, allow pinch zoom.
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = true
+            displayZoomControls = false
             mediaPlaybackRequiresUserGesture = true
             // NOTE: brief requested LOAD_CACHE_ELSE_NETWORK for instant back/forward.
             // LOAD_DEFAULT is used instead because the cache-first mode serves stale pages
@@ -63,21 +82,57 @@ class WebViewPool(private val appContext: Context) {
             @Suppress("DEPRECATION")
             setGeolocationEnabled(false)
             safeBrowsingEnabled = true
-            userAgentString = userAgentString.replace("; wv", "")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // Not via WebSettingsCompat: on 13+ it throws if the installed WebView is outdated.
-            wv.settings.isAlgorithmicDarkeningAllowed = true
-        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, true)
-        }
+        applyPrefs(wv)
+        setDesktop(wv, false)
         wv.isScrollbarFadingEnabled = true
         wv.overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
         wv.setBackgroundColor(0xFF0A0A0A.toInt())
         return wv
     }
 
+    /** Settings the user can change while the page is open. */
+    fun applyPrefs(wv: WebView) {
+        wv.settings.textZoom = prefs.textZoom
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Not via WebSettingsCompat: on 13+ it throws if the installed WebView is outdated.
+            wv.settings.isAlgorithmicDarkeningAllowed = prefs.darkPages
+        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, prefs.darkPages)
+        }
+    }
+
+    fun setDesktop(wv: WebView, desktop: Boolean) {
+        val ua = WebSettings.getDefaultUserAgent(appContext).replace("; wv", "")
+        wv.settings.userAgentString =
+            if (desktop) ua.replace(Regex("\\(Linux; Android[^)]*\\)"), "(X11; Linux x86_64)").replace(" Mobile", "") else ua
+    }
+
+    // ---- private tabs ----
+
+    val supportsPrivate: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
+
+    fun privateCookies(profile: String, url: String): String? =
+        ProfileStore.getInstance().getProfile(profile)?.cookieManager?.getCookie(url)
+
+    /** Wipe a private profile whose WebViews are all gone. */
+    fun clearPrivate(profile: String) {
+        val p = ProfileStore.getInstance().getProfile(profile) ?: return
+        p.cookieManager.removeAllCookies(null)
+        p.webStorage.deleteAllData()
+        p.geolocationPermissions.clearAll()
+    }
+
+    /** Remove private profiles of earlier runs: one that this process has used can't be deleted. */
+    fun deleteOldPrivate() {
+        if (!supportsPrivate) return
+        val store = ProfileStore.getInstance()
+        store.allProfileNames.filter { it.startsWith(PRIVATE) }.forEach { store.deleteProfile(it) }
+    }
+
     companion object {
+        const val PRIVATE = "private-"
+
         private var configured = false
 
         /** One-time global WebView config; safe to call repeatedly. */

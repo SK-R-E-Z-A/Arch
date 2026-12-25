@@ -3,6 +3,7 @@ package com.arch.browser.ui
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.arch.browser.R
 import com.arch.browser.databinding.ItemTabBinding
 import com.arch.browser.tab.TabModel
 import com.arch.browser.util.UrlUtils
@@ -34,6 +35,8 @@ class TabAdapter(
         val label = UrlUtils.displayLabel(tab.url)
         b.tvTabTitle.text = tab.title.ifEmpty { label.ifEmpty { "New tab" } }
         b.tvTabUrl.text = label
+        b.site.show(tab.url, tab.icon, stored = !tab.isPrivate)
+        if (tab.isPrivate) b.tvTabUrl.text = b.root.context.getString(R.string.private_tab) + (if (label.isEmpty()) "" else " · $label")
         b.root.isSelected = tab.id == activeId
         b.root.setOnClickListener { onSelect(tab.id) }
         b.btnTabClose.setOnClickListener { onClose(tab.id) }

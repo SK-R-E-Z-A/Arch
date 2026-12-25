@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A site's favicon, or its first letter until we have one. Fill with SiteIconBinding.show(). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="40dp"
+    android:layout_height="40dp"
+    android:background="@drawable/bg_site_icon"
+    android:importantForAccessibility="noHideDescendants">
+
+    <TextView
+        android:id="@+id/letter"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:textColor="@color/text_primary"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:id="@+id/favicon"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_gravity="center" />
+</FrameLayout>

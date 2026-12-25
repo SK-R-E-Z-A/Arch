@@ -1,5 +1,6 @@
 package com.arch.browser.tab
 
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.webkit.WebView
 
@@ -13,12 +14,20 @@ class TabModel(
     var title: String,
     var scrollY: Int = 0,
     var position: Int = 0,
+    /** Kept out of the database and history, with its own cookies and storage. */
+    val isPrivate: Boolean = false,
 ) {
     var webView: WebView? = null
     var savedState: Bundle? = null
 
     /** One-shot scroll target applied on the next onPageFinished, then cleared. */
     var pendingScrollY: Int = 0
+
+    var icon: Bitmap? = null
+    var desktop = false
+
+    /** When the page last killed its renderer (elapsed ms); see TabManager.rendererGone. */
+    var crashedAt = 0L
 
     val isLive: Boolean get() = webView != null
 

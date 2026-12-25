@@ -5,13 +5,19 @@ import android.util.Patterns
 
 object UrlUtils {
 
-    /** Search endpoint for non-URL omnibox input. DuckDuckGo = privacy-first default. */
-    private const val SEARCH_PREFIX = "https://duckduckgo.com/?q="
+    /** Search engines for non-URL omnibox input. DuckDuckGo = privacy-first default. */
+    val ENGINES = listOf(
+        "DuckDuckGo" to "https://duckduckgo.com/?q=",
+        "Google" to "https://www.google.com/search?q=",
+        "Bing" to "https://www.bing.com/search?q=",
+        "Startpage" to "https://www.startpage.com/sp/search?query=",
+        "Brave" to "https://search.brave.com/search?q=",
+    )
 
     private val SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")
 
     /** Turn omnibox text into either a URL to load or a search URL. */
-    fun toUrlOrSearch(input: String): String {
+    fun toUrlOrSearch(input: String, searchPrefix: String = ENGINES[0].second): String {
         val t = input.trim()
         if (t.isEmpty()) return "about:blank"
         if (t == "about:blank") return t
@@ -19,7 +25,7 @@ object UrlUtils {
 
         val looksLikeHost = !t.contains(' ') &&
             (Patterns.WEB_URL.matcher(t).matches() || (t.contains('.') && !t.contains('?')))
-        return if (looksLikeHost) "https://$t" else SEARCH_PREFIX + Uri.encode(t)
+        return if (looksLikeHost) "https://$t" else searchPrefix + Uri.encode(t)
     }
 
     fun host(url: String): String? = try {

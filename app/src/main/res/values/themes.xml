@@ -4,7 +4,7 @@
     <style name="Theme.Arch" parent="Theme.AppCompat.NoActionBar">
         <item name="colorPrimary">@color/crimson</item>
         <item name="colorPrimaryDark">@color/true_black</item>
-        <item name="colorAccent">@color/crimson</item>
+        <item name="colorAccent">@color/crimson_text</item>
 
         <!-- Dialogs and popup menus -->
         <item name="colorBackgroundFloating">@color/surface</item>
@@ -12,13 +12,27 @@
         <item name="android:colorBackground">@color/background</item>
         <item name="android:windowBackground">@color/background</item>
 
-        <item name="android:statusBarColor">@color/true_black</item>
-        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:navigationBarColor">@color/background</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
 
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:textColorHint">@color/text_secondary</item>
+    </style>
+
+    <!-- Bottom sheet: slides up, dims the page. -->
+    <style name="Sheet" parent="Theme.AppCompat.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+        <item name="android:windowAnimationStyle">@style/SheetAnimation</item>
+        <item name="android:navigationBarColor">@color/surface</item>
+    </style>
+    <style name="SheetAnimation">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
     </style>
 </resources>

@@ -21,6 +21,7 @@ import com.arch.browser.ui.LibraryAdapter
 import com.arch.browser.ui.LibraryItem
 import com.arch.browser.ui.groupByDay
 import com.arch.browser.util.ServiceLocator
+import com.arch.browser.util.SiteIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -124,7 +125,7 @@ class LibraryActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.clear_history)
             .setMessage(R.string.clear_history_message)
-            .setPositiveButton(R.string.clear) { _, _ -> edit { clearHistory() } }
+            .setPositiveButton(R.string.clear) { _, _ -> edit { clearHistory(); SiteIcons.clear(applicationContext) } }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }

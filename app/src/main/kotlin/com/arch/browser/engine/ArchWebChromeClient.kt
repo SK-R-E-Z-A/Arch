@@ -1,6 +1,8 @@
 package com.arch.browser.engine
 
+import android.graphics.Bitmap
 import android.net.Uri
+import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -21,6 +23,14 @@ class ArchWebChromeClient(
         if (!title.isNullOrEmpty()) tab.title = title
         cb.title(tab, title)
     }
+
+    override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+        if (icon != null) cb.icon(tab, icon)
+    }
+
+    override fun onShowCustomView(view: View, callback: CustomViewCallback) = cb.fullscreen(view, callback)
+
+    override fun onHideCustomView() = cb.fullscreen(null, null)
 
     override fun onShowFileChooser(
         view: WebView,

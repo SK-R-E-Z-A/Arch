@@ -3,6 +3,7 @@ package com.arch.browser.engine
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -41,7 +42,7 @@ class ArchWebViewClient(
             return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
         // A site's own host is never an ad on that site: visiting segment.com has to work.
-        if (request.url.host != mainHost && cb.blocker.isBlocked(request.url.host)) return blockedResponse()
+        if (request.url.host != mainHost && cb.blocks(mainHost, request.url.host)) return blockedResponse()
         return null
     }
 
@@ -95,6 +96,18 @@ class ArchWebViewClient(
     override fun onPageFinished(view: WebView, url: String) {
         tab.url = url
         cb.finished(tab, url, view.title)
+    }
+
+    /** Also fires for in-page navigation (YouTube, X, …), which never reaches onPageStarted. */
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+        tab.url = url
+        cb.started(tab, url)
+    }
+
+    /** Unhandled, this kills the whole app. */
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        cb.rendererGone(tab)
+        return true
     }
 
     private fun blockedResponse(): WebResourceResponse =

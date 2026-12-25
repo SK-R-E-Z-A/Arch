@@ -75,7 +75,8 @@ class LibraryAdapter(
             is LibraryItem.Page -> {
                 val b = (holder as PageVH).binding
                 b.tvTabTitle.text = item.record.title.ifEmpty { UrlUtils.displayLabel(item.record.url) }
-                b.tvTabUrl.text = item.record.url
+                b.tvTabUrl.text = item.record.url.removePrefix("https://").removePrefix("www.").trimEnd('/')
+                b.site.show(item.record.url)
                 b.root.setOnClickListener { onOpen(item.record) }
                 b.root.setOnLongClickListener { onLongPress(item.record); true }
             }

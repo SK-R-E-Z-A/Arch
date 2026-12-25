@@ -1,8 +1,14 @@
 package com.arch.browser.tab
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import android.webkit.CookieManager
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -12,6 +18,9 @@ import com.arch.browser.data.TabRecord
 import com.arch.browser.engine.ArchWebChromeClient
 import com.arch.browser.engine.ArchWebViewClient
 import com.arch.browser.engine.ContentBlocker
+import com.arch.browser.util.Prefs
+import com.arch.browser.util.SiteIcons
+import com.arch.browser.util.UrlUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,10 +42,11 @@ import java.util.concurrent.ConcurrentHashMap
 class TabManager(
     private val appContext: Context,
     private val db: ArchDatabase,
-    override val blocker: ContentBlocker,
+    private val blocker: ContentBlocker,
+    private val prefs: Prefs = Prefs(appContext),
 ) : WebCallbacks {
 
-    private val pool = WebViewPool(appContext)
+    private val pool = WebViewPool(appContext, prefs)
     val maxLive: Int get() = pool.maxLive
 
     // Main.immediate: StateFlow mutation + WebView work stay on the UI thread; I/O hops to IO.
@@ -57,6 +67,14 @@ class TabManager(
     /** Hosts the user chose to open over plain http. Memory only, so it ends with the session. */
     private val httpHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Browser profile shared by the open private tabs, and the next private tab id (never in the DB). */
+    private var privateProfile: String? = null
+    private var nextPrivateId = -2L
+    val supportsPrivate: Boolean get() = pool.supportsPrivate
+
+    /** The last closed tab, for undo. Never a private one. */
+    private var closed: TabModel? = null
+
     /** Set once restore() starts. Anything that adds tabs waits for it, or restore would drop them. */
     private var restoreJob: Job? = null
 
@@ -74,6 +92,7 @@ class TabManager(
             return
         }
         restoreJob = scope.launch {
+            pool.deleteOldPrivate()
             val recs = withContext(Dispatchers.IO) { db.loadTabs() }
             val models = recs.map { TabModel(it.id, it.url, it.title, it.scrollY, it.position) }.toMutableList()
             var active = recs.firstOrNull { it.active }?.id ?: recs.firstOrNull()?.id ?: -1L
@@ -100,16 +119,43 @@ class TabManager(
 
     // ---- tab operations ----
 
-    fun newTab(url: String = HOME) {
-        scope.launch {
-            restoreJob?.join()
-            val position = _tabs.value.size
-            val id = withContext(Dispatchers.IO) {
-                db.upsertTab(TabRecord(-1, url, "", 0, position, true))
-            }
-            _tabs.value = _tabs.value + TabModel(id, url, "", 0, position)
-            selectInternal(id)
+    fun newTab(url: String = HOME, private: Boolean = false, background: Boolean = false) {
+        scope.launch { addTab(url, "", private && supportsPrivate, background) }
+    }
+
+    private suspend fun addTab(url: String, title: String, private: Boolean, background: Boolean): TabModel {
+        restoreJob?.join()
+        val position = _tabs.value.size
+        val id = if (private) {
+            nextPrivateId--
+        } else {
+            withContext(Dispatchers.IO) { db.upsertTab(TabRecord(-1, url, title, 0, position, !background)) }
         }
+        val tab = TabModel(id, url, title, 0, position, private)
+        _tabs.value = _tabs.value + tab
+        if (!background) selectInternal(id)
+        return tab
+    }
+
+    /** Bring back the last closed tab with its back/forward history. */
+    fun reopenClosed() {
+        val old = closed ?: return
+        closed = null
+        scope.launch {
+            val tab = addTab(old.url, old.title, private = false, background = true)
+            tab.savedState = old.savedState
+            tab.scrollY = old.scrollY
+            selectInternal(tab.id)
+        }
+    }
+
+    fun closeOthers(id: Long) = _tabs.value.filter { it.id != id }.forEach { closeTab(it.id) }
+
+    /** Ends on one blank tab. */
+    fun closeAll() {
+        val active = _activeId.value
+        closeOthers(active) // the active one last, so no neighbour gets selected and loaded on the way
+        closeTab(active)
     }
 
     fun select(id: Long) = selectInternal(id)
@@ -117,16 +163,26 @@ class TabManager(
     private fun selectInternal(id: Long) {
         if (_activeId.value == id && _tabs.value.any { it.id == id }) return
         _activeId.value = id
-        scope.launch(Dispatchers.IO) { db.setActiveTab(id) }
+        if (id > 0) scope.launch(Dispatchers.IO) { db.setActiveTab(id) }
     }
 
     fun closeTab(id: Long) {
         val list = _tabs.value.toMutableList()
         val idx = list.indexOfFirst { it.id == id }
         if (idx < 0) return
-        destroyWebView(list[idx], save = false)
-        list.removeAt(idx)
-        scope.launch(Dispatchers.IO) { db.deleteTab(id) }
+        val tab = list.removeAt(idx)
+        if (tab.isPrivate) {
+            tab.webView?.clearCache(true)
+            destroyWebView(tab, save = false)
+            if (list.none { it.isPrivate }) {
+                privateProfile?.let(pool::clearPrivate)
+                privateProfile = null
+            }
+        } else {
+            destroyWebView(tab, save = true)
+            closed = tab
+            scope.launch(Dispatchers.IO) { db.deleteTab(id) }
+        }
 
         if (list.isEmpty()) {
             _tabs.value = emptyList()
@@ -188,12 +244,14 @@ class TabManager(
     fun webViewFor(tab: TabModel): WebView {
         var wv = tab.webView
         if (wv == null) {
-            wv = pool.create()
+            wv = pool.create(if (tab.isPrivate) privateProfileName() else null)
+            if (tab.desktop) pool.setDesktop(wv, true)
             wv.webViewClient = ArchWebViewClient(tab, this)
             wv.webChromeClient = ArchWebChromeClient(tab, this)
             wv.setDownloadListener { url, ua, disposition, mime, _ ->
                 delegate?.onDownload(url, ua, disposition, mime)
             }
+            wv.setOnLongClickListener { reportLongPress(it as WebView) }
             tab.webView = wv
             tab.pendingScrollY = tab.scrollY // restore saved scroll once, on first page finish
             val saved = tab.savedState
@@ -207,6 +265,39 @@ class TabManager(
         enforceCap(keep = tab.id)
         return wv
     }
+
+    /** Cookies the active tab would send to [url]. */
+    fun cookies(url: String): String? {
+        val private = currentTab()?.isPrivate == true
+        return if (private) privateProfile?.let { pool.privateCookies(it, url) } else CookieManager.getInstance().getCookie(url)
+    }
+
+    private fun privateProfileName(): String =
+        privateProfile ?: (WebViewPool.PRIVATE + System.currentTimeMillis()).also { privateProfile = it }
+
+    private fun reportLongPress(wv: WebView): Boolean {
+        val hit = wv.hitTestResult
+        when (hit.type) {
+            WebView.HitTestResult.IMAGE_TYPE -> delegate?.onLongPress(null, hit.extra)
+            WebView.HitTestResult.SRC_ANCHOR_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ->
+                wv.requestFocusNodeHref(Handler(Looper.getMainLooper()) {
+                    delegate?.onLongPress(it.data.getString("url"), it.data.getString("src"))
+                    true
+                }.obtainMessage())
+            else -> return false // text selection
+        }
+        return true
+    }
+
+    fun setDesktop(tab: TabModel, desktop: Boolean) {
+        tab.desktop = desktop
+        tab.webView?.let {
+            pool.setDesktop(it, desktop)
+            it.reload()
+        }
+    }
+
+    fun applyPrefs() = _tabs.value.forEach { it.webView?.let(pool::applyPrefs) }
 
     fun setHost(wv: WebView, activity: Context?) = pool.setHost(wv, activity)
 
@@ -242,19 +333,14 @@ class TabManager(
 
     // ---- memory pressure ----
 
-    /** TRIM_MEMORY_UI_HIDDEN: persist active scroll, destroy every inactive renderer. */
+    /** Left the app: save the active tab. Pages stay loaded, or coming back would reload them all. */
     fun onBackgrounded() {
-        val active = _activeId.value
-        _tabs.value.forEach { t ->
-            if (t.id == active) {
-                t.webView?.let { t.scrollY = it.scrollY }
-                persist(t)
-            } else if (t.isLive) {
-                destroyWebView(t, save = true)
-            }
-        }
+        val tab = currentTab() ?: return
+        tab.webView?.let { tab.scrollY = it.scrollY }
+        persist(tab)
     }
 
+    /** The system is short of memory: destroy every inactive WebView. */
     fun trimToActive() {
         val active = _activeId.value
         _tabs.value.forEach { if (it.id != active && it.isLive) destroyWebView(it, save = true) }
@@ -269,6 +355,7 @@ class TabManager(
     }
 
     private fun persist(tab: TabModel) {
+        if (tab.isPrivate) return
         val id = tab.id
         val url = tab.url
         val title = tab.title
@@ -277,6 +364,32 @@ class TabManager(
     }
 
     // ---- WebCallbacks ----
+
+    override fun blocks(pageHost: String?, host: String?): Boolean =
+        prefs.blockAds && !prefs.adsAllowedOn(pageHost) && blocker.isBlocked(host)
+
+    override fun icon(tab: TabModel, icon: Bitmap) {
+        tab.icon = icon
+        delegate?.onTabMetaChanged()
+        val host = UrlUtils.host(tab.url) ?: return
+        if (tab.isPrivate) return
+        SiteIcons.remember(host, icon)
+        scope.launch(Dispatchers.IO) { runCatching { SiteIcons.save(appContext, host, icon) } } // cosmetic; disk may be full
+    }
+
+    override fun rendererGone(tab: TabModel) {
+        destroyWebView(tab, save = false)
+        tab.savedState = null
+        if (tab.id != _activeId.value) return // reloads when selected
+        val now = SystemClock.elapsedRealtime()
+        if (tab.crashedAt != 0L && now - tab.crashedAt < 30_000) tab.url = HOME // don't loop on a page that always dies
+        tab.crashedAt = now
+        delegate?.onRendererGone()
+    }
+
+    override fun fullscreen(view: View?, callback: WebChromeClient.CustomViewCallback?) {
+        delegate?.onFullscreen(view, callback)
+    }
 
     override fun progress(tab: TabModel, progress: Int) {
         delegate?.onProgress(tab.id, progress)
@@ -296,7 +409,7 @@ class TabManager(
         }
         delegate?.onUrlChanged(tab.id, url)
         delegate?.onTabMetaChanged()
-        if (url.startsWith("http") && mayLoad(Uri.parse(url))) {
+        if (!tab.isPrivate && url.startsWith("http") && mayLoad(Uri.parse(url))) {
             val label = if (title.isNullOrEmpty()) url else title
             val sy = tab.scrollY
             scope.launch(Dispatchers.IO) {
