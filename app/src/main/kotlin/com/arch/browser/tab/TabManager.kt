@@ -359,6 +359,7 @@ class TabManager(
         wv.removeAllViews()
         wv.destroy()
         tab.webView = null
+        tab.log.clear()
         liveLru.remove(tab.id)
     }
 

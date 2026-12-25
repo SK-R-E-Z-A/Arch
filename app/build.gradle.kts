@@ -103,6 +103,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    implementation("com.google.zxing:core:3.5.4") // QR codes
 
     // Test-only, never in the APK. Robolectric runs the real SQLite / Activity / Uri code on the JVM.
     testImplementation("junit:junit:4.13.2")

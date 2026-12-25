@@ -10,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.arch.browser.tab.PageLog
 import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebCallbacks
 import java.io.ByteArrayInputStream
@@ -37,12 +38,16 @@ class ArchWebViewClient(
     ): WebResourceResponse? {
         if (request.isForMainFrame) {
             mainHost = request.url.host
-            if (cb.mayLoad(request.url)) return null
+            val allowed = cb.mayLoad(request.url)
+            tab.log.clear()
+            tab.log.requests.add(PageLog.Request(request.method, request.url.toString(), blocked = !allowed))
+            if (allowed) return null
             cb.insecure(tab, request.url, secureFailed = false)
             return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
-        if (cb.blocks(mainHost, request.url)) return blockedResponse()
-        return null
+        val blocked = cb.blocks(mainHost, request.url)
+        tab.log.requests.add(PageLog.Request(request.method, request.url.toString(), blocked))
+        return if (blocked) blockedResponse() else null
     }
 
     override fun shouldOverrideUrlLoading(

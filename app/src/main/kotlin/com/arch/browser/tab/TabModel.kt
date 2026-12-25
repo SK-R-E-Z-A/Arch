@@ -19,6 +19,7 @@ class TabModel(
 ) {
     var webView: WebView? = null
     var savedState: Bundle? = null
+    val log = PageLog()
 
     /** One-shot scroll target applied on the next onPageFinished, then cleared. */
     var pendingScrollY: Int = 0

@@ -2,6 +2,7 @@ package com.arch.browser
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
@@ -47,6 +48,7 @@ import com.arch.browser.ui.Shortcut
 import com.arch.browser.ui.TabAdapter
 import com.arch.browser.ui.Themes
 import com.arch.browser.ui.addPasteAndGo
+import com.arch.browser.ui.choose
 import com.arch.browser.ui.show
 import com.arch.browser.util.BrowsingData
 import com.arch.browser.util.ServiceLocator
@@ -80,6 +82,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     }
 
     private val tools = PageTools(this) { text, action, onAction -> showSnackbar(getString(text), action, onAction) }
+
+    private val extras = PageExtras(this, tools) { text, action, onAction -> showSnackbar(text, action, onAction) }
 
     val sitePermissions = SitePermissions(this) { tabs.activeId.value }
 
@@ -253,6 +257,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.webContainer.show()
         binding.tvTabCount.text = tabs.tabs.value.size.toString()
         sitePermissions.tabChanged()
+        extras.tabChanged()
     }
 
     private fun ensureAttached(tab: TabModel): WebView {
@@ -439,6 +444,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         videoCallback = callback
         view?.let(binding.videoContainer::addView)
         binding.videoContainer.visibility = if (view != null) View.VISIBLE else View.GONE
+        if (view != null) extras.videoShown(currentWebView())
         showSystemBars(view == null && !fullscreen)
     }
 
@@ -501,11 +507,21 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
                 add(MenuSheet.Action(R.drawable.ic_home, R.string.add_to_home) { tools.addToHome(tab) })
                 add(MenuSheet.Action(R.drawable.ic_fullscreen, R.string.full_screen) { setFullscreen(true) })
             }
+            add(MenuSheet.Action(R.drawable.ic_page_tools, R.string.page_tools) {
+                choose(getString(R.string.page_tools), pageTools(tab))
+            })
             add(MenuSheet.Action(R.drawable.ic_settings, R.string.settings) {
                 startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
             })
         }
         return MenuSheet(this, quick, tiles)
+    }
+
+    /** The lines behind the "Page tools" tile. */
+    private fun pageTools(tab: TabModel): List<Pair<String, () -> Unit>> = buildList {
+        val wv = tab.webView
+        if (wv != null && tab.url.startsWith("http")) addAll(extras.list(tab, wv))
+        add(getString(R.string.page_qr_title) to { extras.scan() })
     }
 
     private fun openLibrary(history: Boolean) = library.launch(LibraryActivity.intent(this, history))
@@ -860,7 +876,20 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         layoutPage() // the setting may have changed
     }
 
+    /** Going home during a full-screen video keeps it playing in a small window. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (binding.videoContainer.visibility == View.VISIBLE) extras.enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        // Already stopped: the window was closed rather than enlarged.
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) extras.pipClosed(currentWebView())
+    }
+
     override fun onDestroy() {
+        extras.stopPicking()
         if (ServiceLocator.pageScripts.host === scriptHost) ServiceLocator.pageScripts.host = null
         fileResult?.onReceiveValue(null)
         insecureDialog?.dismiss()

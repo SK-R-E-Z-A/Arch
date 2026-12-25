@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_tools">Page tools</string>
+    <string name="page_reader">Reader mode</string>
+    <string name="page_reader_on">Reader mode</string>
+    <string name="page_reader_exit">Exit</string>
+    <string name="page_reader_none">No article found on this page</string>
+    <string name="page_hide">Hide or inspect an element</string>
+    <string name="page_inspect">Inspect</string>
+    <string name="page_pick_hint">Tap something on the page</string>
+    <string name="page_pick_first">Tap something on the page first</string>
+    <string name="page_pick_hide">Hide</string>
+    <string name="page_pick_failed">Elements can\'t be picked on this page</string>
+    <string name="page_hide_refused">This element can\'t be hidden safely. Try the one around it.</string>
+    <string name="page_hidden">Hidden on this site</string>
+    <string name="page_hidden_off">Hidden for now. Switch on ad blocking to keep it hidden.</string>
+    <string name="page_hidden_private">Hidden until the page reloads. Private tabs save no rules.</string>
+    <string name="page_media">Videos and sound</string>
+    <string name="page_media_none">No video or sound found. Start playing it, then try again.</string>
+    <string name="page_media_play">Open in a player</string>
+    <string name="page_media_download">Download</string>
+    <string name="page_source">Page source</string>
+    <string name="page_source_empty">Nothing here</string>
+    <string name="page_copy">Copy</string>
+    <string name="page_copy_all">Copy all</string>
+    <string name="page_copied">Copied</string>
+    <string name="page_copy_too_long">Too long to copy. Save it as a file instead.</string>
+    <string name="page_save_file">Save as a file</string>
+    <string name="page_save_failed">The file couldn\'t be saved</string>
+    <string name="page_log">Network and console log</string>
+    <string name="page_log_network">Network</string>
+    <string name="page_log_console">Console</string>
+    <string name="page_log_switch">Switch between network and console</string>
+    <string name="page_log_refresh">Refresh</string>
+    <string name="page_log_blocked">Blocked</string>
+    <string name="page_log_empty">Nothing logged. Reload the page to record it.</string>
+    <string name="page_qr">Show as QR code</string>
+    <string name="page_qr_too_long">This address is too long for a QR code</string>
+    <string name="page_qr_found">QR code</string>
+    <string name="page_qr_search">Search</string>
+</resources>

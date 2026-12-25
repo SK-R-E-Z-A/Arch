@@ -3,11 +3,13 @@ package com.arch.browser.engine
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import com.arch.browser.tab.PageLog
 import com.arch.browser.tab.PermissionAsk
 import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebCallbacks
@@ -20,6 +22,14 @@ class ArchWebChromeClient(
 
     override fun onProgressChanged(view: WebView, newProgress: Int) {
         cb.progress(tab, newProgress)
+    }
+
+    /** Handled here, so what pages say (private ones too) stays out of the system log. */
+    override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+        tab.log.console.add(
+            PageLog.Message(message.messageLevel().name, message.message().orEmpty(), message.sourceId().orEmpty(), message.lineNumber())
+        )
+        return true
     }
 
     override fun onReceivedTitle(view: WebView, title: String?) {
