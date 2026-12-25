@@ -225,7 +225,9 @@ class TabManager(
         tab.webView?.let { load(it, tab.url) }
     }
 
-    fun load(wv: WebView, url: String) = wv.loadUrl(url, prefs.pageHeaders)
+    /** Every load Arch starts goes through here, also of saved, restored and script-opened addresses. */
+    fun load(wv: WebView, url: String) =
+        if (UrlUtils.isLoadable(url)) wv.loadUrl(url, prefs.pageHeaders) else wv.loadUrl(HOME)
 
     /** "Go back": leave the blocked page if the tab is on it; stay put if a link was refused. */
     fun declineInsecure(id: Long, httpUrl: Uri, secureFailed: Boolean) {

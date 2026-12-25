@@ -61,6 +61,17 @@ class TabManagerTest {
         assertEquals(2, live().size)
     }
 
+    /** A saved tab, bookmark or library entry reaches the WebView without passing the address bar. */
+    @Test fun `an address that is not a web page is never loaded`() {
+        val wv = openLive(1)[0].webView!!
+        for (url in listOf("javascript:alert(1)", "file:///sdcard/a.html", "content://a/b", "data:text/html,x")) {
+            tabs.loadInActive(url)
+            assertEquals(url, "about:blank", shadowOf(wv).lastLoadedUrl)
+        }
+        tabs.loadInActive("https://a.example/")
+        assertEquals("https://a.example/", shadowOf(wv).lastLoadedUrl)
+    }
+
     private fun openThird() {
         tabs.newTab("https://third.example/")
         waitUntil("third tab") { tabs.tabs.value.size == 3 }

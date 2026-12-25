@@ -2,6 +2,7 @@ package com.arch.browser
 
 import com.arch.browser.engine.Speaker
 import com.arch.browser.util.UrlUtils.displayLabel
+import com.arch.browser.util.UrlUtils.isLoadable
 import com.arch.browser.util.UrlUtils.toUrlOrSearch
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -29,6 +30,20 @@ class UrlUtilsTest {
         assertEquals("https://duckduckgo.com/?q=what%20is%20example.com", toUrlOrSearch("what is example.com"))
         assertEquals("https://duckduckgo.com/?q=a%26b%3Dc", toUrlOrSearch("a&b=c"))
         assertEquals("https://duckduckgo.com/?q=javascript%3Aalert(1)", toUrlOrSearch("javascript:alert(1)"))
+    }
+
+    @Test fun `only web addresses are opened, any other scheme is searched for`() {
+        val hostile = listOf(
+            "javascript://example.com/%0Aalert(1)", "JavaScript://a.b/", "javascript:location='//a.b'", "file:///sdcard/a.html",
+            "FILE://sdcard/a.html", "content://com.example/a.b", "data:text/html,<p>a.b", "data://a.b", "blob:https://a.b/1",
+            "intent://a.b#Intent;end", "about:srcdoc", "view-source:https://a.b/", "market://details?id=a.b", "https://a.b/\njavascript:x",
+        )
+        for (text in hostile) {
+            assertEquals(text, "https://duckduckgo.com/?q=" + android.net.Uri.encode(text), toUrlOrSearch(" $text "))
+            assertEquals(text, false, isLoadable(text))
+        }
+        assertEquals("HTTPS://Example.com/", toUrlOrSearch("HTTPS://Example.com/"))
+        assertEquals("https://example.com:8080/x", toUrlOrSearch("example.com:8080/x"))
     }
 
     @Test fun `blank input opens the home page`() = assertEquals("about:blank", toUrlOrSearch("   "))
