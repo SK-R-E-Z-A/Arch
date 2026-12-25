@@ -307,6 +307,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     private fun openSheet() {
         refreshSheet()
+        binding.rvTabs.scrollToPosition(tabs.tabs.value.indexOfFirst { it.id == tabs.activeId.value }.coerceAtLeast(0))
         binding.tabSheet.visibility = View.VISIBLE
         binding.tabSheet.alpha = 0f
         binding.tabSheet.animate().alpha(1f).setDuration(140).start()
