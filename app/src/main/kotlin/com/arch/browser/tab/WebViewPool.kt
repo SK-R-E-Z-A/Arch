@@ -3,19 +3,24 @@ package com.arch.browser.tab
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
+import android.content.MutableContextWrapper
 import android.os.Build
+import android.view.ContextThemeWrapper
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.arch.browser.BuildConfig
+import com.arch.browser.R
 
 /**
  * Builds hardened, low-RAM WebViews and decides how many may stay alive at once.
  *
- * WebViews are created with the *application* context on purpose: an inactive tab's
- * renderer can then outlive the Activity briefly without leaking it, and TabManager
- * destroys it on trim. File choosers are launched by MainActivity, not by the WebView.
+ * A WebView outlives the Activity briefly, so it must not hold it; but `<select>` menus and
+ * JS dialogs only work with an Activity context. Hence a swappable one: the Activity while on
+ * screen ([setHost]), a themed app context otherwise. The theme matters too: a plain app
+ * context has the system's light theme, which turns dark mode off and leaves black text on our
+ * dark background.
  */
 class WebViewPool(private val appContext: Context) {
 
@@ -25,9 +30,16 @@ class WebViewPool(private val appContext: Context) {
         if (am.isLowRamDevice) 1 else 2
     }
 
+    private val idleContext = ContextThemeWrapper(appContext, R.style.Theme_Arch)
+
+    /** Point [wv] at the Activity showing it, or null once it leaves the screen. */
+    fun setHost(wv: WebView, activity: Context?) {
+        (wv.context as MutableContextWrapper).baseContext = activity ?: idleContext
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun create(): WebView {
-        val wv = WebView(appContext)
+        val wv = WebView(MutableContextWrapper(idleContext))
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

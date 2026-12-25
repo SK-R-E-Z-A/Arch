@@ -2,14 +2,17 @@ package com.arch.browser
 
 import android.app.Activity
 import android.content.Intent
+import android.content.MutableContextWrapper
 import android.net.Uri
 import android.view.View
+import android.webkit.WebView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.RecyclerView
 import com.arch.browser.util.ServiceLocator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +39,13 @@ class SmokeTest {
         assertEquals("https://example.com", shadowOf(tabs.currentTab()!!.webView).lastLoadedUrl)
         assertFalse(home.isShown)
 
+        // Dropdowns and JS dialogs need the Activity; an off-screen tab must not hold on to it.
+        fun host(wv: WebView) = (wv.context as MutableContextWrapper).baseContext
+        val shown = tabs.currentTab()!!.webView!!
+        assertEquals(activity, host(shown))
+        val hidden = tabs.tabs.value.first { it.isLive && it.webView !== shown }.webView!!
+        assertNotEquals(activity, host(hidden))
+
         val http = Uri.parse("http://plain.example/")
         tabs.insecure(tabs.currentTab()!!, http, secureFailed = false)
         waitUntil("warning") { ShadowDialog.getLatestDialog()?.isShowing == true }
@@ -61,5 +71,6 @@ class SmokeTest {
         assertEquals("https://example.com/", shadowOf(library).resultIntent.getStringExtra(LibraryActivity.EXTRA_URL))
 
         main.pause().stop().destroy()
+        assertNotEquals("a dead Activity must not leak", activity, host(shown))
     }
 }

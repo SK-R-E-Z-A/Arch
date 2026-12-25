@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     }
 
     private var insecureDialog: AlertDialog? = null
+    private var insecureTabId = -1L
 
     private val hideSnackbar = Runnable { binding.snackbar.visibility = View.GONE }
 
@@ -190,8 +191,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private fun ensureAttached(tab: TabModel): WebView {
         val wv = tabs.webViewFor(tab)
         if (binding.webContainer.getChildAt(0) !== wv) {
-            binding.webContainer.removeAllViews()
+            detachWebView()
             (wv.parent as? ViewGroup)?.removeView(wv)
+            tabs.setHost(wv, this)
             binding.webContainer.addView(
                 wv,
                 FrameLayout.LayoutParams(
@@ -202,6 +204,12 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         }
         attachedTabId = tab.id
         return wv
+    }
+
+    /** Take the live WebView out of this window and make it let go of this Activity. */
+    private fun detachWebView() {
+        (binding.webContainer.getChildAt(0) as? WebView)?.let { tabs.setHost(it, null) }
+        binding.webContainer.removeAllViews()
     }
 
     // ---- omnibox ----
@@ -342,7 +350,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     override fun onInsecure(tabId: Long, httpUrl: Uri, secureFailed: Boolean) {
         // One blocked load can be reported by several WebView callbacks; ask once.
-        if (isFinishing || insecureDialog?.isShowing == true) return
+        if (isFinishing || (insecureDialog?.isShowing == true && insecureTabId == tabId)) return
+        insecureDialog?.cancel() // another tab's question: decline it rather than leave a blank page
+        insecureTabId = tabId
         val message = if (secureFailed) R.string.insecure_failed_message else R.string.insecure_message
         insecureDialog = AlertDialog.Builder(this)
             .setTitle(R.string.insecure_title)
@@ -493,7 +503,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         if (started) unregisterReceiver(downloadDone)
         fileResult?.onReceiveValue(null)
         insecureDialog?.dismiss()
-        binding.webContainer.removeAllViews() // detach the live WebView from the dying window
+        detachWebView()
         if (isFinishing) tabs.destroyAll()
         super.onDestroy()
     }

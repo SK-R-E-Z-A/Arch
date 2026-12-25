@@ -208,6 +208,8 @@ class TabManager(
         return wv
     }
 
+    fun setHost(wv: WebView, activity: Context?) = pool.setHost(wv, activity)
+
     private fun touch(id: Long) {
         liveLru.remove(id)
         liveLru.addLast(id)
