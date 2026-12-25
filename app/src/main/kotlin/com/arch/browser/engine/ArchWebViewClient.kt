@@ -10,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.arch.browser.ScriptsActivity
 import com.arch.browser.tab.PageLog
 import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebCallbacks
@@ -57,6 +58,13 @@ class ArchWebViewClient(
         if (request.isForMainFrame) {
             if (!cb.mayLoad(request.url)) {
                 cb.insecure(tab, request.url, secureFailed = false)
+                return true
+            }
+            // Only for a tap, or a page could open the install screen again and again. Before mainHost changes,
+            // because the open page stays. Attached: only then is there an Activity to open the screen from.
+            val url = request.url.toString()
+            if (request.hasGesture() && view.isAttachedToWindow && url.startsWith("https://", true) && UserScript.isScriptUrl(url)) {
+                ScriptsActivity.install(view.context, url)
                 return true
             }
             mainHost = request.url.host

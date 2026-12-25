@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scripts_ai_title">AI assistant</string>
+    <string name="scripts_ai_summary">Your own server, model and key. Pages are only sent when you switch it on.</string>
+    <string name="scripts_ai_new">New thread</string>
+    <string name="scripts_ai_send">Send</string>
+    <string name="scripts_ai_hint">Ask something</string>
+    <string name="scripts_ai_empty">Questions go to the server you choose in the settings above. This thread is not saved: it ends with \"New thread\" or when Arch is closed by Android.</string>
+    <string name="scripts_ai_you">You</string>
+    <string name="scripts_ai_answer">Assistant</string>
+    <string name="scripts_ai_waiting">Waiting for the answer…</string>
+
+    <string name="scripts_ai_page">Send the text of %1$s</string>
+    <string name="scripts_ai_page_private">Send the text of %1$s (private tab)</string>
+    <string name="scripts_ai_page_none">No page open whose text could be sent</string>
+    <string name="scripts_ai_page_sent">The text of %1$s goes along with this question (%2$d characters)</string>
+    <string name="scripts_ai_page_changed">Another page is open now, so nothing was sent and sending page text was switched off.</string>
+    <string name="scripts_ai_page_off">Another page is open now, so sending page text was switched off.</string>
+    <string name="scripts_ai_page_failed">The text of this page couldn\'t be read, so nothing was sent.</string>
+
+    <string name="scripts_ai_unset">Set the address and the model first, with the settings button at the top.</string>
+    <string name="scripts_ai_bad_address">This address can\'t be used. It has to start with https://, without a user name or password in it. http:// only works for this phone or your own network, such as http://192.168.1.5:11434/v1.</string>
+    <string name="scripts_ai_unreachable">Couldn\'t reach %1$s. Check the address and your connection.</string>
+    <string name="scripts_ai_timeout">%1$s took too long to answer.</string>
+    <string name="scripts_ai_failed">That didn\'t work: %1$s</string>
+    <string name="scripts_ai_no_answer">The server sent no answer.</string>
+    <string name="scripts_ai_stopped">Stopped</string>
+    <string name="scripts_ai_cut">The answer was cut off here because it is too long.</string>
+
+    <string name="scripts_ai_settings">AI settings</string>
+    <string name="scripts_ai_not_set">not set</string>
+    <string name="scripts_ai_set">set</string>
+    <string name="scripts_ai_address">Address: %1$s</string>
+    <string name="scripts_ai_model">Model: %1$s</string>
+    <string name="scripts_ai_prompt">Instructions: %1$s</string>
+    <string name="scripts_ai_key">Key: %1$s</string>
+    <string name="scripts_ai_edit_address">Server address</string>
+    <string name="scripts_ai_edit_model">Model name</string>
+    <string name="scripts_ai_edit_prompt">Instructions</string>
+    <string name="scripts_ai_prompt_help">Sent to the model before every thread, for example how it should answer. Leave empty for none.</string>
+    <string name="scripts_ai_edit_key">API key</string>
+    <string name="scripts_ai_replace_key">Enter another key</string>
+    <string name="scripts_ai_remove_key">Remove the key</string>
+    <string name="scripts_ai_plain">This connection is not encrypted: others on your network can read what you send, including the key.</string>
+    <string name="scripts_ai_key_dropped">This is another server, so the saved key was deleted.</string>
+    <string name="scripts_ai_key_saved">Key saved</string>
+    <string name="scripts_ai_key_removed">Key removed</string>
+    <string name="scripts_ai_key_failed">The key couldn\'t be saved</string>
+    <string name="scripts_ai_key_bad">A key has no spaces or special letters. Copy it again.</string>
+    <string name="scripts_ai_key_lost">The saved key can\'t be read any more. Enter it again in the settings.</string>
+    <string name="scripts_ai_address_first">Set the address first. The key belongs to that server.</string>
+</resources>

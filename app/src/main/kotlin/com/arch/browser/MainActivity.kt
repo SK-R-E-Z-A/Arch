@@ -36,6 +36,7 @@ import com.arch.browser.databinding.ItemShortcutBinding
 import com.arch.browser.engine.Downloads
 import com.arch.browser.engine.PageFile
 import com.arch.browser.engine.PageScripts
+import com.arch.browser.engine.UserScript
 import com.arch.browser.tab.BrowserUiDelegate
 import com.arch.browser.tab.PermissionAsk
 import com.arch.browser.tab.TabManager
@@ -50,6 +51,7 @@ import com.arch.browser.ui.Themes
 import com.arch.browser.ui.addPasteAndGo
 import com.arch.browser.ui.choose
 import com.arch.browser.ui.show
+import com.arch.browser.ui.toast
 import com.arch.browser.util.BrowsingData
 import com.arch.browser.util.ServiceLocator
 import com.arch.browser.util.UrlUtils
@@ -294,6 +296,11 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     /** Open [url] in the current tab. */
     private fun go(url: String) {
+        if (url.startsWith("https://", true) && UserScript.isScriptUrl(url)) {
+            stopEditing()
+            ScriptsActivity.install(this, url)
+            return
+        }
         val tab = tabs.currentTab() ?: return
         val existed = tab.isLive
         tab.url = url
@@ -510,6 +517,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             add(MenuSheet.Action(R.drawable.ic_page_tools, R.string.page_tools) {
                 choose(getString(R.string.page_tools), pageTools(tab))
             })
+            add(MenuSheet.Action(R.drawable.ic_ai, R.string.scripts_ai_title) {
+                startActivity(Intent(this@MainActivity, AiActivity::class.java))
+            })
             add(MenuSheet.Action(R.drawable.ic_settings, R.string.settings) {
                 startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
             })
@@ -522,6 +532,13 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         val wv = tab.webView
         if (wv != null && tab.url.startsWith("http")) addAll(extras.list(tab, wv))
         add(getString(R.string.page_qr_title) to { extras.scan() })
+        if (wv != null && ServiceLocator.pageScripts.hasCommands(wv)) add(getString(R.string.scripts_commands) to {
+            ServiceLocator.pageScripts.commands(wv) { list ->
+                if (list.isEmpty()) toast(R.string.scripts_no_commands)
+                else choose(getString(R.string.scripts_commands), list.map { it.label to it.run })
+            }
+        })
+        add(getString(R.string.scripts_title) to { startActivity(Intent(this@MainActivity, ScriptsActivity::class.java)) })
     }
 
     private fun openLibrary(history: Boolean) = library.launch(LibraryActivity.intent(this, history))

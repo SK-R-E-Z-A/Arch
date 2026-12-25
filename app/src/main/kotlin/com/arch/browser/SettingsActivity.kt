@@ -76,6 +76,10 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         toggle(R.string.block_ads, R.string.block_ads_summary, prefs::blockAds)
+        row(R.string.scripts_title, R.string.scripts_summary).root.setOnClickListener {
+            startActivity(Intent(this, ScriptsActivity::class.java))
+        }
+        row(R.string.scripts_ai_title, R.string.scripts_ai_summary).root.setOnClickListener { aiSettings() }
         row(R.string.downloads_filters, R.string.downloads_filters_summary).root.setOnClickListener {
             startActivity(Intent(this, FiltersActivity::class.java))
         }

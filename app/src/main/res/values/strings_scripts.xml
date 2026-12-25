@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scripts_title">Userscripts</string>
+    <string name="scripts_summary">Small programs that change the websites you choose. They don\'t run in private tabs.</string>
+    <string name="scripts_commands">Script commands</string>
+    <string name="scripts_no_commands">No script commands on this page</string>
+
+    <string name="scripts_empty">No userscripts yet. Add one with the plus button.</string>
+    <string name="scripts_unsupported">Scripts can\'t run here</string>
+    <string name="scripts_unsupported_detail">Android System WebView is too old. Update it to use scripts.</string>
+    <string name="scripts_on">On: %1$s</string>
+    <string name="scripts_off">Off: %1$s</string>
+    <string name="scripts_every_site">Every website</string>
+    <string name="scripts_more">and %1$d more</string>
+
+    <string name="scripts_add">Add a script</string>
+    <string name="scripts_from_url">From an address</string>
+    <string name="scripts_from_file">From a file</string>
+    <string name="scripts_new">Write a new script</string>
+    <string name="scripts_continue">Continue with my unsaved text</string>
+    <string name="scripts_edit">Edit script</string>
+    <string name="scripts_edit_saved">Edit the saved version</string>
+    <string name="scripts_editor_help">@match lines choose the websites the script runs on. Without one it runs on every website.</string>
+
+    <string name="scripts_turn_on">Turn on</string>
+    <string name="scripts_turn_off">Turn off</string>
+    <string name="scripts_update">Check for update or reinstall</string>
+    <string name="scripts_details">Details</string>
+    <string name="scripts_delete_title">Delete script?</string>
+    <string name="scripts_delete_message">This deletes %1$s and the data it saved. It can\'t be undone.</string>
+
+    <string name="scripts_install_title">Install this script?</string>
+    <string name="scripts_install">Install</string>
+    <string name="scripts_busy">Working on a script…</string>
+    <string name="scripts_installed">Script installed</string>
+    <string name="scripts_saved">Script saved</string>
+    <string name="scripts_retry">Try again</string>
+    <string name="scripts_failed">Something went wrong</string>
+    <string name="scripts_install_failed">Script not installed: %1$s</string>
+    <string name="scripts_save_failed">Script not saved: %1$s\nYour text is kept until Arch closes. Edit the script again to continue.</string>
+
+    <string name="scripts_https_only">Scripts can only be installed from https addresses</string>
+    <string name="scripts_not_a_script">This is not a userscript: it has no ==UserScript== block</string>
+    <string name="scripts_no_code">This file only describes a script and has no code</string>
+    <string name="scripts_too_large">The script is too large</string>
+    <string name="scripts_same_name">You already have a script with this name. Change the @name line.</string>
+    <string name="scripts_bad_file">Arch can\'t read this file</string>
+    <string name="scripts_check_failed">Arch couldn\'t check the script</string>
+
+    <string name="scripts_runs_everywhere">Runs on EVERY website you open.</string>
+    <string name="scripts_runs_on">Site patterns it runs on: %1$d (listed below).</string>
+    <string name="scripts_warning">It can read and change those pages, including what you type there, and could send it elsewhere. Install only scripts you trust.</string>
+    <string name="scripts_connects_all">It may exchange data with ANY server.</string>
+    <string name="scripts_connects_count">Other servers it may exchange data with: %1$d (listed below).</string>
+    <string name="scripts_loads_count">More files it loads: %1$d (listed below).</string>
+    <string name="scripts_replaces">Replaces your installed script %1$s and gets the data it saved.</string>
+    <string name="scripts_now_everywhere">NEW: the installed one does not run on every website.</string>
+    <string name="scripts_new_counts">NEW compared to the installed one: site patterns: %1$d, servers: %2$d.</string>
+
+    <string name="scripts_name">Name: %1$s</string>
+    <string name="scripts_version">Version: %1$s</string>
+    <string name="scripts_description">Description: %1$s</string>
+    <string name="scripts_from">From: %1$s</string>
+    <string name="scripts_from_host">Server: %1$s</string>
+    <string name="scripts_list_new_sites">New sites (%1$d)</string>
+    <string name="scripts_list_new_connects">New servers (%1$d)</string>
+    <string name="scripts_list_sites">Sites (%1$d)</string>
+    <string name="scripts_list_excludes">Except on (%1$d)</string>
+    <string name="scripts_list_connects">Servers it may contact (%1$d)</string>
+    <string name="scripts_list_loads">Files it loads (%1$d)</string>
+</resources>

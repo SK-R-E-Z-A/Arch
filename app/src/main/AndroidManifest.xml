@@ -106,6 +106,19 @@
             android:theme="@style/Theme.Arch" />
 
         <activity
+            android:name=".ScriptsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
+            android:exported="false"
+            android:theme="@style/Theme.Arch" />
+
+        <activity
+            android:name=".AiActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
+            android:exported="false"
+            android:theme="@style/Theme.Arch"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".FiltersActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"

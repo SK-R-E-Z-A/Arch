@@ -321,7 +321,7 @@ class TabManager(
 
     /** Page tweaks or userscripts changed; open pages follow on their next load. */
     fun refreshScripts() {
-        scripts?.refresh(_tabs.value.filter { it.isPrivate }.mapNotNull { it.webView }.toSet())
+        scripts?.refresh()
     }
 
     fun setHost(wv: WebView, activity: Context?) = pool.setHost(wv, activity)
@@ -356,6 +356,7 @@ class TabManager(
         }
         wv.stopLoading()
         (wv.parent as? ViewGroup)?.removeView(wv)
+        scripts?.forget(wv)
         wv.removeAllViews()
         wv.destroy()
         tab.webView = null
