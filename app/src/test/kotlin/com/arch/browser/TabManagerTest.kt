@@ -120,13 +120,13 @@ class TabManagerTest {
     }
 
     @Test fun `ad blocking can be switched off for one site`() {
-        assertTrue(tabs.blocks("news.example", "criteo.com"))
+        assertTrue(tabs.blocks("news.example", Uri.parse("https://criteo.com/ad.js")))
         val prefs = com.arch.browser.util.Prefs(app)
         prefs.setAdsAllowed("news.example", true)
-        assertFalse(tabs.blocks("news.example", "criteo.com"))
-        assertTrue(tabs.blocks("other.example", "criteo.com"))
+        assertFalse(tabs.blocks("news.example", Uri.parse("https://criteo.com/ad.js")))
+        assertTrue(tabs.blocks("other.example", Uri.parse("https://criteo.com/ad.js")))
         prefs.setAdsAllowed("news.example", false)
-        assertTrue(tabs.blocks("news.example", "criteo.com"))
+        assertTrue(tabs.blocks("news.example", Uri.parse("https://criteo.com/ad.js")))
     }
 
     /** Froze the app on a real phone: the second restore replaced the first one's tab. */

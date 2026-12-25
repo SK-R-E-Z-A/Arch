@@ -41,8 +41,7 @@ class ArchWebViewClient(
             cb.insecure(tab, request.url, secureFailed = false)
             return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
-        // A site's own host is never an ad on that site: visiting segment.com has to work.
-        if (request.url.host != mainHost && cb.blocks(mainHost, request.url.host)) return blockedResponse()
+        if (cb.blocks(mainHost, request.url)) return blockedResponse()
         return null
     }
 
@@ -96,12 +95,14 @@ class ArchWebViewClient(
     override fun onPageFinished(view: WebView, url: String) {
         tab.url = url
         cb.finished(tab, url, view.title)
+        cb.documentReady(tab, url)
     }
 
     /** Also fires for in-page navigation (YouTube, X, …), which never reaches onPageStarted. */
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
         tab.url = url
         cb.started(tab, url)
+        cb.documentReady(tab, url)
     }
 
     /** Unhandled, this kills the whole app. */

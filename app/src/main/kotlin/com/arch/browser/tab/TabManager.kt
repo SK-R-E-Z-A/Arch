@@ -18,6 +18,8 @@ import com.arch.browser.data.TabRecord
 import com.arch.browser.engine.ArchWebChromeClient
 import com.arch.browser.engine.ArchWebViewClient
 import com.arch.browser.engine.ContentBlocker
+import com.arch.browser.engine.Filters
+import com.arch.browser.engine.PageScripts
 import com.arch.browser.util.Prefs
 import com.arch.browser.util.SiteIcons
 import com.arch.browser.util.UrlUtils
@@ -44,6 +46,8 @@ class TabManager(
     private val db: ArchDatabase,
     private val blocker: ContentBlocker,
     private val prefs: Prefs = Prefs(appContext),
+    private val filters: Filters = Filters(appContext, prefs),
+    private val scripts: PageScripts? = null,
 ) : WebCallbacks {
 
     private val pool = WebViewPool(appContext, prefs)
@@ -252,6 +256,7 @@ class TabManager(
                 delegate?.onDownload(url, ua, disposition, mime)
             }
             wv.setOnLongClickListener { reportLongPress(it as WebView) }
+            scripts?.install(wv, tab.isPrivate)
             tab.webView = wv
             tab.pendingScrollY = tab.scrollY // restore saved scroll once, on first page finish
             val saved = tab.savedState
@@ -266,10 +271,11 @@ class TabManager(
         return wv
     }
 
-    /** Cookies the active tab would send to [url]. */
-    fun cookies(url: String): String? {
+    /** Cookies the active tab would send to an address. Usable from any thread, also after the tab has changed. */
+    fun cookies(): (String) -> String? {
         val private = currentTab()?.isPrivate == true
-        return if (private) privateProfile?.let { pool.privateCookies(it, url) } else CookieManager.getInstance().getCookie(url)
+        val jar = if (private) privateProfile?.let(pool::privateCookies) else CookieManager.getInstance()
+        return { url -> jar?.getCookie(url) }
     }
 
     private fun privateProfileName(): String =
@@ -297,7 +303,15 @@ class TabManager(
         }
     }
 
-    fun applyPrefs() = _tabs.value.forEach { it.webView?.let(pool::applyPrefs) }
+    fun applyPrefs() {
+        _tabs.value.forEach { it.webView?.let(pool::applyPrefs) }
+        refreshScripts()
+    }
+
+    /** Page tweaks or userscripts changed; open pages follow on their next load. */
+    fun refreshScripts() {
+        scripts?.refresh(_tabs.value.filter { it.isPrivate }.mapNotNull { it.webView }.toSet())
+    }
 
     fun setHost(wv: WebView, activity: Context?) = pool.setHost(wv, activity)
 
@@ -365,8 +379,19 @@ class TabManager(
 
     // ---- WebCallbacks ----
 
-    override fun blocks(pageHost: String?, host: String?): Boolean =
-        prefs.blockAds && !prefs.adsAllowedOn(pageHost) && blocker.isBlocked(host)
+    override fun blocks(pageHost: String?, url: Uri): Boolean {
+        if (!prefs.blockAds || prefs.adsAllowedOn(pageHost)) return false
+        // A site's own host is never an ad on that site (visiting segment.com has to work), unless the user says so.
+        return filters.rules.check(url, UrlUtils.sameSite(pageHost, url.host))
+            ?: (url.host != pageHost && blocker.isBlocked(url.host))
+    }
+
+    override fun documentReady(tab: TabModel, url: String) {
+        val host = UrlUtils.host(url) ?: return
+        if (!prefs.blockAds || prefs.adsAllowedOn(host)) return
+        val css = filters.rules.css(host)
+        if (css.isNotEmpty()) tab.webView?.evaluateJavascript(PageScripts.styleJs(css, "ads"), null)
+    }
 
     override fun icon(tab: TabModel, icon: Bitmap) {
         tab.icon = icon

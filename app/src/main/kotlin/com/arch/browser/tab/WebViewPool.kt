@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.MutableContextWrapper
 import android.os.Build
 import android.view.ContextThemeWrapper
+import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.ProfileStore
@@ -112,8 +113,7 @@ class WebViewPool(private val appContext: Context, private val prefs: Prefs) {
 
     val supportsPrivate: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
 
-    fun privateCookies(profile: String, url: String): String? =
-        ProfileStore.getInstance().getProfile(profile)?.cookieManager?.getCookie(url)
+    fun privateCookies(profile: String): CookieManager? = ProfileStore.getInstance().getProfile(profile)?.cookieManager
 
     /** Wipe a private profile whose WebViews are all gone. */
     fun clearPrivate(profile: String) {

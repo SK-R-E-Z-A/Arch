@@ -11,8 +11,8 @@ import android.webkit.WebChromeClient
  * persistence and forwards UI-facing events to the current [BrowserUiDelegate].
  */
 interface WebCallbacks {
-    /** Is [host] an ad or tracker that should be blocked on a page of [pageHost]? Any thread. */
-    fun blocks(pageHost: String?, host: String?): Boolean
+    /** Is [url] an ad or tracker that should be blocked on a page of [pageHost]? Any thread. */
+    fun blocks(pageHost: String?, url: Uri): Boolean
     fun icon(tab: TabModel, icon: Bitmap)
     /** The page's renderer process died; its WebView is unusable. */
     fun rendererGone(tab: TabModel)
@@ -22,6 +22,8 @@ interface WebCallbacks {
     fun started(tab: TabModel, url: String)
     fun finished(tab: TabModel, url: String, title: String?)
     fun title(tab: TabModel, title: String?)
+    /** The document of [url] exists: styles can be added. Called more than once per page. */
+    fun documentReady(tab: TabModel, url: String)
     /** False for an http:// URL whose host the user has not approved this session. Any thread. */
     fun mayLoad(url: Uri): Boolean
     /** Ask before opening [httpUrl]. [secureFailed]: we got here because https did not work. Any thread. */

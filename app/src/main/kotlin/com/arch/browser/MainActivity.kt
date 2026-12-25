@@ -1,10 +1,7 @@
 package com.arch.browser
 
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -21,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -33,7 +29,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.arch.browser.data.PageRecord
 import com.arch.browser.databinding.ActivityMainBinding
 import com.arch.browser.databinding.ItemShortcutBinding
-import com.arch.browser.engine.Downloader
+import com.arch.browser.engine.Downloads
+import com.arch.browser.engine.PageScripts
 import com.arch.browser.tab.BrowserUiDelegate
 import com.arch.browser.tab.TabManager
 import com.arch.browser.tab.TabModel
@@ -83,12 +80,6 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private var fullscreen = false
     private var videoCallback: WebChromeClient.CustomViewCallback? = null
 
-    private val downloader by lazy { Downloader(this) }
-    private val downloadDone = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) =
-            onDownloadFinished(intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L))
-    }
-
     private var fileResult: ValueCallback<Array<Uri>>? = null
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         fileResult?.onReceiveValue(if (it.resultCode == RESULT_OK) pickedUris(it.data) else null)
@@ -126,7 +117,11 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         ViewCompat.requestApplyInsets(binding.root)
 
         WebViewPool.configureStatics()
-        lifecycleScope.launch(Dispatchers.IO) { ServiceLocator.contentBlocker.ensureLoaded() }
+        lifecycleScope.launch(Dispatchers.IO) {
+            ServiceLocator.contentBlocker.ensureLoaded()
+            ServiceLocator.filters.reload()
+            ServiceLocator.filters.refreshOld()
+        }
 
         tabAdapter = TabAdapter(
             items = emptyList(),
@@ -143,19 +138,13 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.suggestions.adapter = suggestions
         binding.btnNewPrivate.visibility = if (tabs.supportsPrivate) View.VISIBLE else View.GONE
 
-        // Exported because DownloadManager broadcasts from its own process; ids are checked against ours.
-        ContextCompat.registerReceiver(
-            this,
-            downloadDone,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-
         tabs.delegate = this
+        ServiceLocator.pageScripts.host = scriptHost
         observeState()
         lifecycleScope.launch {
             if (!startedOnce && ServiceLocator.prefs.clearOnStart) BrowsingData.clear(applicationContext)
             startedOnce = true
+            ServiceLocator.pageScripts.load() // before the first page, or it would miss them
             // Fold any cold-launch URL into restore() so it runs as one coroutine (no stray tab).
             tabs.restore(pendingUrl)
         }
@@ -223,6 +212,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { tabs.tabs.collect { onTabsChanged(it) } }
                 launch { tabs.activeId.collect { attachActive(it) } }
+                launch { ServiceLocator.downloads.finished.collect(::onDownloadFinished) }
             }
         }
     }
@@ -627,29 +617,22 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             showSnackbar(getString(R.string.insecure_download))
             return
         }
-        val name = downloader.start(url, userAgent, contentDisposition, mimeType, tabs::cookies)
+        val name = ServiceLocator.downloads.start(
+            url, userAgent, contentDisposition, mimeType, tabs.currentTab()?.isPrivate == true, cookies = tabs.cookies(),
+        )
         showSnackbar(
             if (name == null) getString(R.string.download_unsupported)
             else getString(R.string.download_started, name)
         )
     }
 
-    private fun onDownloadFinished(id: Long) {
-        val name = downloader.finish(id) ?: return
-        lifecycleScope.launch {
-            val view = withContext(Dispatchers.IO) { downloader.openIntent(id) }
-            if (view == null) {
-                showSnackbar(getString(R.string.download_failed, name))
-            } else {
-                showSnackbar(getString(R.string.download_done, name), R.string.open) {
-                    try {
-                        startActivity(view)
-                    } catch (e: Exception) { // no viewer for this type
-                        showSnackbar(getString(R.string.no_app))
-                    }
-                }
-            }
-        }
+    private fun onDownloadFinished(item: Downloads.Item) =
+        showSnackbar(getString(R.string.download_done, item.name), R.string.open) { tools.start(ServiceLocator.downloads.view(item)) }
+
+    private val scriptHost = object : PageScripts.Host {
+        override fun copy(text: String) = tools.copy(text)
+        override fun openTab(url: String, background: Boolean) = tabs.newTab(url, background = background)
+        override fun download(url: String, name: String) = onDownload(url, currentWebView()?.settings?.userAgentString, null, null)
     }
 
     override fun chooseFiles(
@@ -753,7 +736,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     // ---- lifecycle ----
 
     override fun onDestroy() {
-        if (started) unregisterReceiver(downloadDone)
+        if (ServiceLocator.pageScripts.host === scriptHost) ServiceLocator.pageScripts.host = null
         fileResult?.onReceiveValue(null)
         insecureDialog?.dismiss()
         tools.stopReading()

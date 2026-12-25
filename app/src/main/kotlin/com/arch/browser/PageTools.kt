@@ -1,6 +1,5 @@
 package com.arch.browser
 
-import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -46,7 +45,7 @@ class PageTools(
             .print(name, wv.createPrintDocumentAdapter(name), null)
     }
 
-    fun downloads() = start(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+    fun downloads() = start(Intent(activity, DownloadsActivity::class.java))
 
     fun start(intent: Intent) {
         try {

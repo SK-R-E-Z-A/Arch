@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- FileProvider is restricted to app cache subdirectories only — never external-path ".". -->
+    <!-- FileProvider is restricted to app cache subdirectories and, for Android 8-9, the app's own
+         Download folder — never external-path ".". -->
     <cache-path name="downloads" path="downloads/" />
     <cache-path name="shared" path="shared/" />
+    <external-files-path name="files" path="Download/" />
 </paths>
