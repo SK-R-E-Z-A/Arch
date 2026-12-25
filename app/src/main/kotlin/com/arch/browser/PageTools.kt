@@ -106,6 +106,7 @@ class PageTools(
             .setMessage(lines.joinToString("\n\n"))
             .setPositiveButton(R.string.done, null)
             .setNeutralButton(R.string.action_copy) { _, _ -> copy(tab.url) }
+            .setNegativeButton(R.string.site_settings) { _, _ -> activity.sitePermissions.edit(tab) }
             .show()
     }
 }

@@ -20,6 +20,8 @@ class Prefs(context: Context) {
     var autoHide: Boolean by bool("auto_hide", false)
     var imagesOnWifiOnly: Boolean by bool("wifi_images", false)
     var doNotTrack: Boolean by bool("do_not_track", false)
+    /** Extra headers for the page loads Arch starts itself. WebView offers no way to add them to links. */
+    val pageHeaders: Map<String, String> get() = if (doNotTrack) mapOf("DNT" to "1", "Sec-GPC" to "1") else emptyMap()
     var forceZoom: Boolean by bool("force_zoom", false)
     var thirdPartyCookies: Boolean by bool("third_party_cookies", false)
     var pageCss: String by string("page_css", "")

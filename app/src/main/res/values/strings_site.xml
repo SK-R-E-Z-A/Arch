@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_settings">Site settings</string>
+    <string name="site_ask_title">Allow access?</string>
+    <string name="site_ask">%1$s wants to use: %2$s</string>
+    <string name="site_allow">Allow</string>
+    <string name="site_block">Block</string>
+    <string name="site_allowed">Allowed</string>
+    <string name="site_blocked">Blocked</string>
+    <string name="site_ask_first">Ask first</string>
+    <string name="site_camera">Camera</string>
+    <string name="site_microphone">Microphone</string>
+    <string name="site_location">Location</string>
+    <string name="site_no_app_permission">Arch itself has no permission for this. You can allow it in Android\'s settings.</string>
+
+    <string name="site_cookies">Cookies</string>
+    <string name="site_cookies_empty">No cookies for this page</string>
+    <string name="site_cookies_delete_all">Delete all cookies of this page</string>
+    <string name="site_cookies_delete_all_message">This may sign you out of %1$s.</string>
+    <string name="site_cookies_kept">Some cookies could not be deleted</string>
+
+    <string name="site_third_party_cookies">Third-party cookies</string>
+    <string name="site_third_party_cookies_summary">Lets embedded sites use cookies. Some logins need it, but it also makes tracking easier.</string>
+    <string name="site_do_not_track">Do Not Track</string>
+    <string name="site_do_not_track_summary">Asks sites not to track you or sell your data (DNT and GPC). They can ignore it.</string>
+    <string name="site_wifi_images">Images on Wi-Fi only</string>
+    <string name="site_wifi_images_summary">Leaves images out on mobile data and other metered networks</string>
+    <string name="site_force_zoom">Always allow zoom</string>
+    <string name="site_force_zoom_summary">Pinch to zoom on sites that switch it off, from the next page load</string>
+</resources>

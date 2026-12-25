@@ -50,7 +50,7 @@ class TabManager(
     private val scripts: PageScripts? = null,
 ) : WebCallbacks {
 
-    private val pool = WebViewPool(appContext, prefs)
+    private val pool = WebViewPool(appContext, prefs, ::applyToOpenPages)
     val maxLive: Int get() = pool.maxLive
 
     // Main.immediate: StateFlow mutation + WebView work stay on the UI thread; I/O hops to IO.
@@ -204,7 +204,7 @@ class TabManager(
         val tab = currentTab() ?: return
         tab.url = url
         tab.savedState = null
-        tab.webView?.loadUrl(url) // if not yet attached, Activity's webViewFor() will load it
+        tab.webView?.let { load(it, url) } // if not yet attached, Activity's webViewFor() will load it
     }
 
     // ---- http:// gate ----
@@ -222,8 +222,10 @@ class TabManager(
         httpUrl.host?.let { httpHosts.add(it.lowercase()) }
         tab.url = httpUrl.toString()
         tab.savedState = null
-        tab.webView?.loadUrl(tab.url)
+        tab.webView?.let { load(it, tab.url) }
     }
+
+    fun load(wv: WebView, url: String) = wv.loadUrl(url, prefs.pageHeaders)
 
     /** "Go back": leave the blocked page if the tab is on it; stay put if a link was refused. */
     fun declineInsecure(id: Long, httpUrl: Uri, secureFailed: Boolean) {
@@ -263,7 +265,7 @@ class TabManager(
             if (saved != null) {
                 wv.restoreState(saved)
             } else {
-                wv.loadUrl(tab.url)
+                load(wv, tab.url)
             }
         }
         touch(tab.id)
@@ -273,10 +275,13 @@ class TabManager(
 
     /** Cookies the active tab would send to an address. Usable from any thread, also after the tab has changed. */
     fun cookies(): (String) -> String? {
-        val private = currentTab()?.isPrivate == true
-        val jar = if (private) privateProfile?.let(pool::privateCookies) else CookieManager.getInstance()
+        val jar = cookieJar(currentTab()?.isPrivate == true)
         return { url -> jar?.getCookie(url) }
     }
+
+    /** Null if no private tab is open. */
+    fun cookieJar(private: Boolean): CookieManager? =
+        if (private) privateProfile?.let(pool::privateCookies) else CookieManager.getInstance()
 
     private fun privateProfileName(): String =
         privateProfile ?: (WebViewPool.PRIVATE + System.currentTimeMillis()).also { privateProfile = it }
@@ -304,8 +309,12 @@ class TabManager(
     }
 
     fun applyPrefs() {
-        _tabs.value.forEach { it.webView?.let(pool::applyPrefs) }
+        applyToOpenPages()
         refreshScripts()
+    }
+
+    private fun applyToOpenPages() {
+        _tabs.value.forEach { it.webView?.let(pool::applyPrefs) }
     }
 
     /** Page tweaks or userscripts changed; open pages follow on their next load. */
@@ -330,6 +339,7 @@ class TabManager(
 
     private fun destroyWebView(tab: TabModel, save: Boolean) {
         val wv = tab.webView ?: return
+        delegate?.onPermissionGone(tab, null) // while the WebView can still take the answers
         if (save) {
             val b = Bundle()
             wv.saveState(b)
@@ -452,6 +462,14 @@ class TabManager(
         result: ValueCallback<Array<Uri>>,
         params: WebChromeClient.FileChooserParams,
     ): Boolean = delegate?.chooseFiles(result, params) ?: false
+
+    override fun permission(ask: PermissionAsk) {
+        delegate?.onPermission(ask) ?: ask.answer(false)
+    }
+
+    override fun permissionGone(tab: TabModel, source: Any) {
+        delegate?.onPermissionGone(tab, source)
+    }
 
     override fun openExternal(uri: Uri): Boolean = delegate?.openExternal(uri) ?: false
 

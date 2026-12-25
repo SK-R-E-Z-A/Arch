@@ -3,9 +3,12 @@ package com.arch.browser.engine
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import com.arch.browser.tab.PermissionAsk
 import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebCallbacks
 
@@ -31,6 +34,23 @@ class ArchWebChromeClient(
     override fun onShowCustomView(view: View, callback: CustomViewCallback) = cb.fullscreen(view, callback)
 
     override fun onHideCustomView() = cb.fullscreen(null, null)
+
+    override fun onPermissionRequest(request: PermissionRequest) = cb.permission(
+        PermissionAsk(tab, request.origin, PermissionAsk.wants(request.resources), request) { allowed ->
+            if (allowed) request.grant(request.resources) else request.deny()
+        }
+    )
+
+    override fun onPermissionRequestCanceled(request: PermissionRequest) = cb.permissionGone(tab, request)
+
+    /** Never retained by WebView: Arch remembers the answer itself, where it can be changed. */
+    override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) = cb.permission(
+        PermissionAsk(tab, Uri.parse(origin), listOf(PermissionAsk.LOCATION), PermissionAsk.LOCATION) { allowed ->
+            callback.invoke(origin, allowed, false)
+        }
+    )
+
+    override fun onGeolocationPermissionsHidePrompt() = cb.permissionGone(tab, PermissionAsk.LOCATION)
 
     override fun onShowFileChooser(
         view: WebView,

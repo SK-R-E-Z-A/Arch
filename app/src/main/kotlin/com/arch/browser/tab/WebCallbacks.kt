@@ -30,6 +30,10 @@ interface WebCallbacks {
     fun insecure(tab: TabModel, httpUrl: Uri, secureFailed: Boolean)
     /** `<input type=file>`: must answer [result] exactly once if this returns true. */
     fun chooseFiles(result: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean
+    /** A page asks for the camera, microphone or location: [ask] must be answered. */
+    fun permission(ask: PermissionAsk)
+    /** WebView withdrew the question that came from [source]. */
+    fun permissionGone(tab: TabModel, source: Any)
     /** Hand a non-web URL (intent:, tel:, mailto:, market:, …) to the system. */
     fun openExternal(uri: Uri): Boolean
 }
@@ -47,6 +51,9 @@ interface BrowserUiDelegate {
     fun onRendererGone()
     fun onFullscreen(view: View?, callback: WebChromeClient.CustomViewCallback?)
     fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?)
+    fun onPermission(ask: PermissionAsk)
+    /** Withdrawn; [source] null: every question of [tab], because its page is being destroyed. */
+    fun onPermissionGone(tab: TabModel, source: Any?)
     fun chooseFiles(result: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean
     fun openExternal(uri: Uri): Boolean
 }

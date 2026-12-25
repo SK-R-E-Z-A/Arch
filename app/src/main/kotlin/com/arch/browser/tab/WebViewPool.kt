@@ -15,6 +15,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.arch.browser.BuildConfig
 import com.arch.browser.R
+import com.arch.browser.util.Metered
 import com.arch.browser.util.Prefs
 
 /**
@@ -26,7 +27,15 @@ import com.arch.browser.util.Prefs
  * context has the system's light theme, which turns dark mode off and leaves black text on our
  * dark background.
  */
-class WebViewPool(private val appContext: Context, private val prefs: Prefs) {
+class WebViewPool(
+    private val appContext: Context,
+    private val prefs: Prefs,
+    /** The network changed: [applyPrefs] has to run again for the open pages. */
+    private val onNetwork: () -> Unit,
+) {
+
+    /** Created, and the network watched, only once "Images on Wi-Fi only" is on. */
+    private val metered by lazy { Metered(appContext, onNetwork) }
 
     /**
      * Tabs that stay loaded, so switching to them is instant. They share one renderer process and
@@ -80,8 +89,7 @@ class WebViewPool(private val appContext: Context, private val prefs: Prefs) {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
-            @Suppress("DEPRECATION")
-            setGeolocationEnabled(false)
+            setGeolocationEnabled(true) // each request still asks: onGeolocationPermissionsShowPrompt
             safeBrowsingEnabled = true
         }
         applyPrefs(wv)
@@ -95,6 +103,9 @@ class WebViewPool(private val appContext: Context, private val prefs: Prefs) {
     /** Settings the user can change while the page is open. */
     fun applyPrefs(wv: WebView) {
         wv.settings.textZoom = prefs.textZoom
+        // When this goes back to false, WebView fetches the images it left out.
+        wv.settings.blockNetworkImage = prefs.imagesOnWifiOnly && metered.now
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, prefs.thirdPartyCookies) // a setting of wv, not of the jar
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Not via WebSettingsCompat: on 13+ it throws if the installed WebView is outdated.
             wv.settings.isAlgorithmicDarkeningAllowed = prefs.darkPages

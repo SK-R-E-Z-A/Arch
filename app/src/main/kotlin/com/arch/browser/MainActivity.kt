@@ -32,6 +32,7 @@ import com.arch.browser.databinding.ItemShortcutBinding
 import com.arch.browser.engine.Downloads
 import com.arch.browser.engine.PageScripts
 import com.arch.browser.tab.BrowserUiDelegate
+import com.arch.browser.tab.PermissionAsk
 import com.arch.browser.tab.TabManager
 import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebViewPool
@@ -72,6 +73,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     }
 
     private val tools = PageTools(this) { text, action, onAction -> showSnackbar(getString(text), action, onAction) }
+
+    val sitePermissions = SitePermissions(this) { tabs.activeId.value }
 
     private val recent = LibraryAdapter(onOpen = { go(it.url) }, onLongPress = { onLongPress(it.url, null) })
     private val suggestions = LibraryAdapter(onOpen = { go(it.url) }, onLongPress = { onLongPress(it.url, null) })
@@ -231,6 +234,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         toggleHome(tab.url)
         showProgress(wv.progress)
         binding.tvTabCount.text = tabs.tabs.value.size.toString()
+        sitePermissions.tabChanged()
     }
 
     private fun ensureAttached(tab: TabModel): WebView {
@@ -272,7 +276,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         tab.url = url
         tab.savedState = null
         val wv = ensureAttached(tab)
-        if (existed) wv.loadUrl(url) // a freshly created WebView already loaded tab.url
+        if (existed) tabs.load(wv, url) // a freshly created WebView already loaded tab.url
         toggleHome(url)
         stopEditing()
     }
@@ -612,6 +616,10 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             .show()
     }
 
+    override fun onPermission(ask: PermissionAsk) = sitePermissions.ask(ask)
+
+    override fun onPermissionGone(tab: TabModel, source: Any?) = sitePermissions.withdraw(tab, source)
+
     override fun onDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
         if (!tabs.mayLoad(Uri.parse(url))) {
             showSnackbar(getString(R.string.insecure_download))
@@ -739,6 +747,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         if (ServiceLocator.pageScripts.host === scriptHost) ServiceLocator.pageScripts.host = null
         fileResult?.onReceiveValue(null)
         insecureDialog?.dismiss()
+        sitePermissions.denyAll()
         tools.stopReading()
         detachWebView()
         if (isFinishing) tabs.destroyAll()
