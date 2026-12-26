@@ -52,6 +52,8 @@ release.keyPassword=...
 - Page tools: reader mode, element hider and inspector, media finder, QR show and scan, page source, network and console log, picture-in-picture.
 - Own downloader (pause, resume, retry), ad filter lists, per-site camera/microphone/location, cookie view, Do Not Track.
 - Userscripts, an AI assistant on your own server and key, saved passwords behind the screen lock, bookmark sync over your own WebDAV server.
+- Up to 8 pinned sites on the start page, pull down to reload, app icon shortcuts, a home screen search widget.
+- Tab groups, an optional screen-lock on private tabs, and pages saved for reading offline. Saved pages stay until you delete them, private ones too.
 
 ## Permissions
 | Permission | Why |
