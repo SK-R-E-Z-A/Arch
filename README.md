@@ -87,3 +87,6 @@ minus `tools/allowlist_domains.txt`.
 Generated from `../arch logo.jpeg` via JDK ImageIO into adaptive foreground/monochrome
 (108dp), legacy square/round (48dp) and white notification silhouettes (24dp) across all
 five densities, on a `#0A0A0A` background.
+
+## License
+Apache-2.0, see [LICENSE](LICENSE). Created by [SK-R-E-Z-A](https://github.com/SK-R-E-Z-A); keep the [NOTICE](NOTICE) when you reuse it.

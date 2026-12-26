@@ -1,0 +1,9 @@
+Arch
+Copyright 2026 SK-R-E-Z-A
+https://github.com/SK-R-E-Z-A/Arch
+
+If you share Arch or something built from it, keep this notice (see LICENSE, section 4).
+
+Ad-blocking lists in tools/lists:
+  AdAway (https://github.com/AdAway/adaway.github.io), CC BY 3.0
+  StevenBlack/hosts (https://github.com/StevenBlack/hosts), MIT
