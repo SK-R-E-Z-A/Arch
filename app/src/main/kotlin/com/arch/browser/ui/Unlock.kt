@@ -31,19 +31,25 @@ class Unlock(private val activity: ComponentActivity) {
     }
 
     /** Run [action] once unlocked. On a phone without a screen lock it never runs. */
-    fun run(refused: () -> Unit = {}, action: () -> Unit) {
+    fun run(
+        refused: () -> Unit = {},
+        title: Int = R.string.passwords_unlock,
+        /** Ask even if the phone was confirmed a moment ago. */
+        again: Boolean = false,
+        action: () -> Unit,
+    ) {
         val keyguard = activity.getSystemService(KeyguardManager::class.java)
         // BiometricPrompt would be one more dependency; this still works on every version.
         @Suppress("DEPRECATION")
         val ask = if (keyguard.isDeviceSecure) {
-            keyguard.createConfirmDeviceCredentialIntent(activity.getString(R.string.passwords_unlock), null)
+            keyguard.createConfirmDeviceCredentialIntent(activity.getString(title), null)
         } else null
         if (ask == null) {
             openUntil = 0
-            activity.toast(R.string.passwords_no_lock)
+            activity.toast(if (title == R.string.passwords_unlock) R.string.passwords_no_lock else R.string.private_no_lock)
             return refused()
         }
-        if (isOpen) return action()
+        if (isOpen && !again) return action()
         this.action = action
         this.refused = refused
         screen.launch(ask)

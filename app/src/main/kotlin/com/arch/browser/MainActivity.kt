@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -50,6 +51,7 @@ import com.arch.browser.ui.MenuSheet
 import com.arch.browser.ui.Shortcut
 import com.arch.browser.ui.TabAdapter
 import com.arch.browser.ui.Themes
+import com.arch.browser.ui.Unlock
 import com.arch.browser.ui.addPasteAndGo
 import com.arch.browser.ui.choose
 import com.arch.browser.ui.show
@@ -111,6 +113,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         fileResult?.onReceiveValue(if (it.resultCode == RESULT_OK) pickedUris(it.data) else null)
         fileResult = null
     }
+
+    private val unlock = Unlock(this)
+    private val privateLock get() = (application as ArchApplication).privateLock
 
     private var insecureDialog: AlertDialog? = null
     private var insecureTabId = -1L
@@ -225,7 +230,14 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.btnNewPrivate.setOnClickListener { tabs.newTab(private = true); closeSheet() }
         binding.btnSheetMenu.setOnClickListener { showTabsMenu(it) }
         wireFindBar()
-
+        binding.btnLockedTabs.setOnClickListener { openSheet() }
+        binding.btnUnlock.setOnClickListener {
+            unlock.run(title = R.string.private_unlock, again = true) {
+                privateLock.locked = false
+                showLock()
+                if (isSheetOpen()) refreshSheet()
+            }
+        }
         binding.urlBar.setOnEditorActionListener { _, actionId, event ->
             // A keyboard's Enter comes as a key event without an action, once down and once up.
             val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER
@@ -257,6 +269,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
                 binding.urlBar.hasFocus() -> stopEditing()
                 binding.findBar.visibility == View.VISIBLE -> closeFind()
                 isSheetOpen() -> closeSheet()
+                binding.privateLock.visibility == View.VISIBLE -> moveTaskToBack(true)
                 fullscreen -> setFullscreen(false)
                 currentWebView()?.canGoBack() == true -> currentWebView()?.goBack()
                 else -> moveTaskToBack(true)
@@ -278,6 +291,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     private fun onTabsChanged(list: List<TabModel>) {
         binding.tvTabCount.text = list.size.toString()
+        if (list.isNotEmpty() && list.none { it.isPrivate }) privateLock.locked = false
         if (isSheetOpen()) refreshSheet()
     }
 
@@ -296,6 +310,24 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.tvTabCount.text = tabs.tabs.value.size.toString()
         sitePermissions.tabChanged()
         extras.tabChanged()
+        showLock()
+    }
+
+    /** Cover a locked private tab, and keep private pages out of screenshots and the recent apps list. */
+    private fun showLock() {
+        val private = tabs.currentTab()?.isPrivate == true
+        val locked = private && privateLock.locked
+        if (locked) {
+            if (binding.videoContainer.visibility == View.VISIBLE) leaveVideo()
+            closeFind()
+            stopEditing()
+            binding.snackbar.visibility = View.GONE
+        }
+        // Not just covered: an invisible page can't be read out, focused or typed into either.
+        binding.content.visibility = if (locked) View.INVISIBLE else View.VISIBLE
+        binding.privateLock.visibility = if (locked) View.VISIBLE else View.GONE
+        if (private && ServiceLocator.prefs.lockPrivate) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     private fun ensureAttached(tab: TabModel): WebView {
@@ -676,6 +708,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private fun refreshSheet() {
         val list = tabs.tabs.value
         binding.sheetTitle.text = resources.getQuantityString(R.plurals.tab_count, list.size, list.size)
+        tabAdapter.hidePrivate = privateLock.locked
         tabAdapter.submit(list, tabs.activeId.value)
     }
 
@@ -945,7 +978,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     // Before the views: a page would swallow the keys.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val shortcut = Shortcut.of(event)
-        if (shortcut == null || !started) return super.dispatchKeyEvent(event)
+        if (shortcut == null || !started || binding.privateLock.visibility == View.VISIBLE) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) run(shortcut)
         return true
     }
@@ -978,6 +1011,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     override fun onStart() {
         super.onStart()
         accessibility.addTouchExplorationStateChangeListener(touchExploration)
+        if (started) showLock() // before the page is drawn again
     }
 
     override fun onStop() {

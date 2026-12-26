@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import com.arch.browser.databinding.ActivitySettingsBinding
 import com.arch.browser.databinding.ItemSettingBinding
 import com.arch.browser.ui.Themes
+import com.arch.browser.ui.Unlock
 import com.arch.browser.util.BrowsingData
 import com.arch.browser.util.ServiceLocator
 import com.arch.browser.util.UrlUtils
@@ -24,6 +25,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
     private val prefs get() = ServiceLocator.prefs
+    private val unlock = Unlock(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +91,7 @@ class SettingsActivity : AppCompatActivity() {
         toggle(R.string.site_third_party_cookies, R.string.site_third_party_cookies_summary, prefs::thirdPartyCookies)
         toggle(R.string.site_do_not_track, R.string.site_do_not_track_summary, prefs::doNotTrack)
         toggle(R.string.clear_on_start, R.string.clear_on_start_summary, prefs::clearOnStart)
+        if (ServiceLocator.tabManager.supportsPrivate) lockPrivateRow()
         row(R.string.passwords_title, R.string.passwords_summary).root.setOnClickListener {
             startActivity(Intent(this, LoginsActivity::class.java))
         }
@@ -98,6 +101,21 @@ class SettingsActivity : AppCompatActivity() {
         row(R.string.clear_data, R.string.clear_data_summary).root.setOnClickListener { confirmClear() }
         row(R.string.default_browser, R.string.default_browser_summary).root.setOnClickListener {
             startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        }
+    }
+
+    /** Switching it off takes the unlock too, or anyone holding the phone could. */
+    private fun lockPrivateRow() {
+        val b = row(R.string.private_lock, R.string.private_lock_summary)
+        b.toggle.visibility = View.VISIBLE
+        b.toggle.isSaveEnabled = false
+        toggles += { b.toggle.isChecked = prefs.lockPrivate }
+        b.root.setOnClickListener {
+            unlock.run(title = R.string.private_unlock, again = true) {
+                prefs.lockPrivate = !prefs.lockPrivate
+                if (!prefs.lockPrivate) (application as ArchApplication).privateLock.locked = false
+                b.toggle.isChecked = prefs.lockPrivate
+            }
         }
     }
 

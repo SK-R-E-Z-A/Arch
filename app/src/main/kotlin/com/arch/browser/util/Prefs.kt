@@ -14,6 +14,7 @@ class Prefs(context: Context) {
     var blockAds: Boolean by bool("block_ads", true)
     var darkPages: Boolean by bool("dark_pages", true)
     var clearOnStart: Boolean by bool("clear_on_start", false)
+    var lockPrivate: Boolean by bool("lock_private", false)
 
     /** 0 dark, 1 light, 2 like the phone. */
     var theme: Int by int("theme", 0)

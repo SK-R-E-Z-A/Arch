@@ -108,6 +108,12 @@
     <string name="pinned">Pinned to the start page</string>
     <string name="unpinned">Unpinned</string>
     <string name="pins_full">The start page holds 8 sites. Unpin one first.</string>
+    <string name="private_lock">Lock private tabs</string>
+    <string name="private_lock_summary">Ask for your fingerprint or PIN to see them again after you leave Arch</string>
+    <string name="private_locked">Private tabs are locked</string>
+    <string name="private_unlock">Unlock private tabs</string>
+    <string name="private_no_lock">Set a screen lock (PIN, pattern or password) in Android\'s settings first.</string>
+    <string name="unlock">Unlock</string>
     <string name="discard">Discard changes?</string>
     <string name="discard_message">What you typed has not been saved.</string>
 </resources>

@@ -13,10 +13,12 @@ import com.arch.browser.util.ServiceLocator
  */
 class ArchApplication : Application() {
 
+    val privateLock = PrivateLock { ServiceLocator.prefs.lockPrivate }
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.init(this)
         Themes.apply(ServiceLocator.prefs.theme)
+        registerActivityLifecycleCallbacks(privateLock)
     }
 
     override fun onTrimMemory(level: Int) {

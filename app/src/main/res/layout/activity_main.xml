@@ -7,6 +7,7 @@
 
     <!-- The root is focusable so that focus lost by a removed page doesn't land in the address bar. -->
     <FrameLayout
+        android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
@@ -317,6 +318,63 @@
     </FrameLayout>
 
     <!-- Tab switcher (hidden until opened) -->
+    <!-- Stands in for a private tab while they are locked; see PrivateLock. -->
+    <LinearLayout
+        android:id="@+id/private_lock"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/background"
+        android:clickable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_lock" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:accessibilityHeading="true"
+            android:text="@string/private_locked"
+            android:textColor="@color/text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btn_unlock"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/bg_pill_accent"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="32dp"
+            android:paddingEnd="32dp"
+            android:text="@string/unlock"
+            android:textColor="@color/on_crimson"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/btn_locked_tabs"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_pill"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="32dp"
+            android:paddingEnd="32dp"
+            android:text="@string/tabs"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+    </LinearLayout>
+
     <LinearLayout
         android:id="@+id/tab_sheet"
         android:layout_width="match_parent"
