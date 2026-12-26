@@ -114,6 +114,12 @@
     <string name="private_unlock">Unlock private tabs</string>
     <string name="private_no_lock">Set a screen lock (PIN, pattern or password) in Android\'s settings first.</string>
     <string name="unlock">Unlock</string>
+    <string name="offline_save">Save for offline</string>
+    <string name="offline_title">Saved pages</string>
+    <string name="offline_empty">No saved pages yet. Use Page tools, then Save for offline.</string>
+    <string name="offline_saved">Saved. Find it in Page tools, under Saved pages.</string>
+    <string name="offline_failed">This page couldn\'t be saved</string>
+    <string name="offline_delete">Delete this saved page?</string>
     <string name="discard">Discard changes?</string>
     <string name="discard_message">What you typed has not been saved.</string>
 </resources>

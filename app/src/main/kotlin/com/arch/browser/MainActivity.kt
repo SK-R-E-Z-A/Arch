@@ -639,8 +639,10 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         if (wv != null && tab.url.startsWith("http")) {
             val pin = if (ServiceLocator.prefs.isPinned(tab.url)) R.string.unpin else R.string.pin
             add(getString(pin) to { togglePin(tab.url, tab.title) })
+            add(getString(R.string.offline_save) to { saveOffline(tab, wv) })
             addAll(extras.list(tab, wv))
         }
+        add(getString(R.string.offline_title) to { startActivity(Intent(this@MainActivity, OfflineActivity::class.java)) })
         addAll(pageLogins.list(tab))
         add(getString(R.string.page_qr_title) to { extras.scan() })
         if (wv != null && ServiceLocator.pageScripts.hasCommands(wv)) add(getString(R.string.scripts_commands) to {
@@ -650,6 +652,18 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             }
         })
         add(getString(R.string.scripts_title) to { startActivity(Intent(this@MainActivity, ScriptsActivity::class.java)) })
+    }
+
+    private fun saveOffline(tab: TabModel, wv: WebView) {
+        val pages = offlinePages()
+        val file = pages.newFile()
+        // Taken now: the tab may be elsewhere by the time the archive is written.
+        val url = tab.url
+        val title = tab.title
+        wv.saveWebArchive(file.path, false) { written ->
+            if (written != null) pages.keep(file, url, title) else file.delete()
+            showSnackbar(getString(if (written != null) R.string.offline_saved else R.string.offline_failed))
+        }
     }
 
     private fun openLibrary(history: Boolean) = library.launch(LibraryActivity.intent(this, history))
