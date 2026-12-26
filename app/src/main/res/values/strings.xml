@@ -120,6 +120,7 @@
     <string name="offline_saved">Saved. Find it in Page tools, under Saved pages.</string>
     <string name="offline_failed">This page couldn\'t be saved</string>
     <string name="offline_delete">Delete this saved page?</string>
+    <string name="widget_search">Arch search</string>
     <string name="discard">Discard changes?</string>
     <string name="discard_message">What you typed has not been saved.</string>
 </resources>

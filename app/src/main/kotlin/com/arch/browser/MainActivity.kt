@@ -80,6 +80,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     /** The action of an app-icon shortcut, waiting for the same. */
     private var pendingAction: String? = null
 
+    /** The widget was tapped: put the cursor in the address bar once a blank tab is on screen. */
+    private var wantAddress = false
+
     private val library = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val url = it.data?.getStringExtra(LibraryActivity.EXTRA_URL) ?: return@registerForActivityResult
         when {
@@ -135,7 +138,11 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             pendingUrl = extractUrl(intent)
             pendingAction = intent.action
             // A new tab on a cold start is the blank page that restore() adds for a link.
-            if (pendingAction == AppShortcuts.NEW_TAB) pendingUrl = TabManager.HOME
+            if (pendingAction == AppShortcuts.NEW_TAB || pendingAction == AppShortcuts.SEARCH) {
+                pendingUrl = TabManager.HOME
+                wantAddress = pendingAction == AppShortcuts.SEARCH
+                pendingAction = null
+            }
         }
         // Defer every heavy touch (WebView, DB, restore) until the first frame is drawn.
         binding.root.post { deferredInit() }
@@ -192,7 +199,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             if (ServiceLocator.prefs.clearOnStart) BrowsingData.clear(app)
             ServiceLocator.pageScripts.load() // before the first page, or it would miss them
         }
-        if (pendingAction != AppShortcuts.NEW_TAB) runAction(pendingAction)
+        runAction(pendingAction)
         val private = tabs.supportsPrivate
         lifecycleScope.launch(Dispatchers.IO) { AppShortcuts.publish(app, private) }
     }
@@ -202,6 +209,10 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             AppShortcuts.NEW_TAB -> tabs.newTab()
             AppShortcuts.PRIVATE_TAB -> if (tabs.supportsPrivate) tabs.newTab(private = true) else return
             AppShortcuts.SCAN -> extras.scan()
+            AppShortcuts.SEARCH -> {
+                wantAddress = true
+                tabs.newTab()
+            }
             else -> return
         }
         closeSheet()
@@ -311,6 +322,19 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         sitePermissions.tabChanged()
         extras.tabChanged()
         showLock()
+        takeAddress()
+    }
+
+    /** The keyboard only comes up for a window that has focus, and a tab change would close it again. */
+    private fun takeAddress() {
+        if (!wantAddress || !hasWindowFocus() || tabs.currentTab()?.url != TabManager.HOME) return
+        wantAddress = false
+        binding.urlBar.post(::focusAddress)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && started) takeAddress()
     }
 
     /** Cover a locked private tab, and keep private pages out of screenshots and the recent apps list. */

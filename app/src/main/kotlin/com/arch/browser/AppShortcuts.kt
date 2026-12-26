@@ -11,6 +11,8 @@ object AppShortcuts {
     const val NEW_TAB = "com.arch.browser.NEW_TAB"
     const val PRIVATE_TAB = "com.arch.browser.PRIVATE_TAB"
     const val SCAN = "com.arch.browser.SCAN_QR"
+    /** From [SearchWidget]. */
+    const val SEARCH = "com.arch.browser.SEARCH"
 
     fun publish(context: Context, private: Boolean) {
         fun entry(action: String, label: Int, icon: Int) = ShortcutInfoCompat.Builder(context, action)
