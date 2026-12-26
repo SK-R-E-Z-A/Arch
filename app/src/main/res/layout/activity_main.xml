@@ -31,7 +31,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_marginBottom="@dimen/library_bar"
-                android:background="@color/background"
+                android:background="@drawable/bg_home"
                 android:clickable="true"
                 android:fillViewport="true"
                 android:focusable="false">
@@ -49,10 +49,12 @@
                         android:layout_height="wrap_content"
                         android:paddingStart="20dp"
                         android:paddingEnd="20dp"
-                        android:text="@string/app_name"
+                        android:text="@string/wordmark"
                         android:textColor="@color/text_primary"
-                        android:textSize="40sp"
-                        android:textStyle="bold" />
+                        android:fontFamily="sans-serif-light"
+                        android:letterSpacing="-0.03"
+                        android:textSize="52sp"
+                        android:includeFontPadding="false" />
 
                     <TextView
                         android:id="@+id/home_private"

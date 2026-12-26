@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Text and icons on bg_menu_tile, which turns crimson when selected -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="@color/on_crimson" android:state_selected="true" />
+    <item android:color="@color/text_primary" android:state_selected="true" />
     <item android:color="@color/text_primary" />
 </selector>

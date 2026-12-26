@@ -12,4 +12,7 @@
     <color name="text_secondary">#5C5C63</color>
     <color name="divider">#D4D4D9</color>
     <bool name="light">true</bool>
+    <!-- Hairline edge of pills, tiles and cards -->
+    <color name="outline">#14000000</color>
+    <color name="glow">#1AE50914</color>
 </resources>

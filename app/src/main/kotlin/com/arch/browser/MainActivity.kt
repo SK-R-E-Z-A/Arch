@@ -463,7 +463,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         val (saved, visited) = withContext(Dispatchers.IO) {
             if (private) emptyList<PageRecord>() to emptyList() else db.bookmarks().take(4) to db.recent(4)
         }
-        binding.homeTitle.setText(if (private) R.string.private_title else R.string.app_name)
+        binding.homeTitle.setText(if (private) R.string.private_title else R.string.wordmark)
         binding.homePrivate.visibility = if (private) View.VISIBLE else View.GONE
         // Until something is pinned, the first bookmarks stand in.
         val pinned = if (private) emptyList() else ServiceLocator.prefs.pinned()

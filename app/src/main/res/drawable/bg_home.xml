@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The start page: one soft light behind the name. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape><solid android:color="@color/background" /></shape>
+    </item>
+    <item>
+        <shape>
+            <gradient
+                android:type="radial"
+                android:centerX="0.15"
+                android:centerY="0.22"
+                android:gradientRadius="220dp"
+                android:startColor="@color/glow"
+                android:endColor="@android:color/transparent" />
+        </shape>
+    </item>
+</layer-list>
