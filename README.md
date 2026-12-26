@@ -16,6 +16,23 @@
 Arch is written in Kotlin on top of Android's own WebView, so it ships no browser engine of its own.
 The release build is about 1.6 MB. It has no analytics, no crash reporting and no account.
 
+## Screenshots
+
+<div align="center">
+<table>
+<tr>
+<td align="center"><img src="docs/screenshots/start.png" width="240" alt="Start page"><br><sub>Start page</sub></td>
+<td align="center"><img src="docs/screenshots/page.png" width="240" alt="Web page"><br><sub>Web page</sub></td>
+<td align="center"><img src="docs/screenshots/menu.png" width="240" alt="Menu"><br><sub>Menu</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/tab-groups.png" width="240" alt="Tab groups"><br><sub>Tab groups</sub></td>
+<td align="center"><img src="docs/screenshots/customize.png" width="240" alt="Customize"><br><sub>Customize</sub></td>
+<td align="center"><img src="docs/screenshots/violet.png" width="240" alt="Violet accent"><br><sub>Violet accent</sub></td>
+</tr>
+</table>
+</div>
+
 ## Features
 
 | | |
