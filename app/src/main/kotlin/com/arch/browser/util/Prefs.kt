@@ -33,6 +33,25 @@ class Prefs(context: Context) {
     var adRules: String by string("ad_rules", "")
     var adLists: String by string("ad_lists", "")
 
+    /** Sites the user pinned to the start page, one "address<tab>title" per line. */
+    private var pins: String by string("pins", "")
+
+    /** Address to title, in the order pinned. */
+    fun pinned(): List<Pair<String, String>> =
+        pins.lines().filter { it.isNotEmpty() }.map { it.substringBefore('\t') to it.substringAfter('\t', "") }
+
+    fun isPinned(url: String): Boolean = pinned().any { it.first == url }
+
+    /** Pin [url], or unpin it if it is pinned. False when all [MAX_PINS] places are taken. */
+    fun togglePin(url: String, title: String = ""): Boolean {
+        val old = pinned()
+        val new = if (old.any { it.first == url }) old.filter { it.first != url }
+        else if (old.size >= MAX_PINS) return false
+        else old + (url to title.replace(Regex("\\s+"), " "))
+        pins = new.joinToString("\n") { "${it.first}\t${it.second}" }
+        return true
+    }
+
     /** The notification permission is asked for once, at the first download. */
     var askedNotifications: Boolean by bool("asked_notifications", false)
 
@@ -81,7 +100,8 @@ class Prefs(context: Context) {
             sp.edit().putBoolean(key, value).apply()
     }
 
-    private companion object {
-        const val ADS = "ads_allowed"
+    companion object {
+        const val MAX_PINS = 8
+        private const val ADS = "ads_allowed"
     }
 }

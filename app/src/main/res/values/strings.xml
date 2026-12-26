@@ -103,6 +103,11 @@
     <string name="default_browser_summary">Opens Android\'s settings</string>
     <string name="filter">Filter</string>
     <string name="type_here">Type here</string>
+    <string name="pin">Pin to start page</string>
+    <string name="unpin">Unpin from start page</string>
+    <string name="pinned">Pinned to the start page</string>
+    <string name="unpinned">Unpinned</string>
+    <string name="pins_full">The start page holds 8 sites. Unpin one first.</string>
     <string name="discard">Discard changes?</string>
     <string name="discard_message">What you typed has not been saved.</string>
 </resources>

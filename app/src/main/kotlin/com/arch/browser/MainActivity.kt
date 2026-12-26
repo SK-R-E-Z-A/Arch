@@ -15,6 +15,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.annotation.StringRes
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -382,18 +383,47 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         }
         binding.homeTitle.setText(if (private) R.string.private_title else R.string.app_name)
         binding.homePrivate.visibility = if (private) View.VISIBLE else View.GONE
-        binding.homeShortcuts.visibility = if (saved.isEmpty()) View.GONE else View.VISIBLE
-        binding.homeShortcuts.removeAllViews()
-        for (page in saved) {
-            val b = ItemShortcutBinding.inflate(layoutInflater, binding.homeShortcuts, true)
-            b.site.show(page.url)
-            b.label.text = page.title.ifEmpty { UrlUtils.displayLabel(page.url) }
-            b.root.setOnClickListener { go(page.url) }
-            b.root.setOnLongClickListener { onLongPress(page.url, null); true }
-        }
+        // Until something is pinned, the first bookmarks stand in.
+        val pinned = if (private) emptyList() else ServiceLocator.prefs.pinned()
+        showShortcuts(pinned.ifEmpty { saved.map { it.url to it.title } })
         binding.homeRecentTitle.visibility = if (visited.isEmpty()) View.GONE else View.VISIBLE
         recent.submit(visited.map { LibraryItem.Page(it) })
-        lookUp(saved.map { it.url })
+        lookUp(pinned.map { it.first }.ifEmpty { saved.map { it.url } })
+    }
+
+    /** Tiles of the start page, four to a row. */
+    private fun showShortcuts(sites: List<Pair<String, String>>) {
+        binding.homeShortcuts.visibility = if (sites.isEmpty()) View.GONE else View.VISIBLE
+        binding.homeShortcuts.removeAllViews()
+        for (chunk in sites.chunked(4)) {
+            val row = LinearLayout(this)
+            binding.homeShortcuts.addView(row, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            for ((url, title) in chunk) {
+                val b = ItemShortcutBinding.inflate(layoutInflater, row, true)
+                b.site.show(url)
+                b.label.text = title.ifEmpty { UrlUtils.displayLabel(url) }
+                b.root.setOnClickListener { go(url) }
+                b.root.setOnLongClickListener { onLongPress(url, null); true }
+            }
+            // A second row keeps the tile width of the first.
+            if (sites.size > 4) repeat(4 - chunk.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f)) }
+        }
+    }
+
+    private fun togglePin(url: String, title: String = "") {
+        val prefs = ServiceLocator.prefs
+        val was = prefs.isPinned(url)
+        val done = prefs.togglePin(url, title)
+        showSnackbar(
+            getString(
+                when {
+                    !done -> R.string.pins_full
+                    was -> R.string.unpinned
+                    else -> R.string.pinned
+                }
+            )
+        )
+        if (binding.homeOverlay.visibility == View.VISIBLE) toggleHome(TabManager.HOME)
     }
 
     // ---- find in page ----
@@ -543,7 +573,11 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     /** The lines behind the "Page tools" tile. */
     private fun pageTools(tab: TabModel): List<Pair<String, () -> Unit>> = buildList {
         val wv = tab.webView
-        if (wv != null && tab.url.startsWith("http")) addAll(extras.list(tab, wv))
+        if (wv != null && tab.url.startsWith("http")) {
+            val pin = if (ServiceLocator.prefs.isPinned(tab.url)) R.string.unpin else R.string.pin
+            add(getString(pin) to { togglePin(tab.url, tab.title) })
+            addAll(extras.list(tab, wv))
+        }
         addAll(pageLogins.list(tab))
         add(getString(R.string.page_qr_title) to { extras.scan() })
         if (wv != null && ServiceLocator.pageScripts.hasCommands(wv)) add(getString(R.string.scripts_commands) to {
@@ -685,6 +719,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
                 if (!private && tabs.supportsPrivate) add(R.string.open_private to { tabs.newTab(url, private = true) })
                 add(R.string.action_copy to { tools.copy(url) })
                 add(R.string.action_share to { tools.share(url) })
+                add((if (ServiceLocator.prefs.isPinned(url)) R.string.unpin else R.string.pin) to { togglePin(url) })
             }
             web(image)?.let { url ->
                 add(R.string.open_image to { tabs.newTab(url, private) })
