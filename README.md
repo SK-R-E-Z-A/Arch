@@ -66,6 +66,7 @@ release.keyPassword=...
 - Subscribed ad lists use host rules and per-site hiding only.
 - Reader mode and the element picker do not see inside frames or shadow DOM.
 - Add to Home works only if the home screen app supports pinned shortcuts.
+- On Android 8-9 downloads go to the app's own folder, which needs no storage permission.
 - A 307/308 redirect of a form POST from https to http is caught only after the request was sent.
 - WebView navigation back-stack survives tab switches/trims (saved Bundle) but not a full
   process death (only URL + scroll are persisted to disk there).
