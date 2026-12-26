@@ -135,6 +135,18 @@
                 android:max="100"
                 android:progressDrawable="@drawable/progress_crimson"
                 android:visibility="gone" />
+
+            <!-- Follows a pull down past the top of a page; the reload button does the same. -->
+            <ImageView
+                android:id="@+id/pull_hint"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center_horizontal"
+                android:background="@drawable/bg_snackbar"
+                android:importantForAccessibility="no"
+                android:padding="8dp"
+                android:src="@drawable/ic_reload"
+                android:visibility="gone" />
         </FrameLayout>
 
         <LinearLayout

@@ -14,6 +14,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.arch.browser.BuildConfig
 import com.arch.browser.R
+import com.arch.browser.ui.PageView
 import com.arch.browser.ui.Themes
 import com.arch.browser.util.Metered
 import com.arch.browser.util.Prefs
@@ -70,7 +71,7 @@ class WebViewPool(
 
     @SuppressLint("SetJavaScriptEnabled")
     fun create(profile: String?): WebView {
-        val wv = WebView(MutableContextWrapper(idleContext))
+        val wv = PageView(MutableContextWrapper(idleContext))
         if (profile != null) WebViewCompat.setProfile(wv, profile) // must come before anything else
         wv.settings.apply {
             javaScriptEnabled = true

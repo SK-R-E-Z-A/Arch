@@ -191,6 +191,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         }
         binding.homeSearch.setOnClickListener { focusAddress() }
         binding.webContainer.bars = listOf(binding.toolbar, binding.progress)
+        binding.webContainer.onPull = ::showPull
+        binding.webContainer.onReload = { currentWebView()?.takeIf { it.url?.startsWith("http") == true }?.reload() }
         binding.toolbar.onSideways = ::stepTab
         binding.toolbar.onUp = ::openSheet
         binding.videoContainer.page = ::shownWebView
@@ -424,6 +426,14 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             )
         )
         if (binding.homeOverlay.visibility == View.VISIBLE) toggleHome(TabManager.HOME)
+    }
+
+    private fun showPull(amount: Float) {
+        binding.pullHint.visibility = if (amount > 0f) View.VISIBLE else View.GONE
+        binding.pullHint.translationY = amount * 64 * resources.displayMetrics.density
+        binding.pullHint.rotation = amount * 270
+        // Faint until letting go will reload.
+        binding.pullHint.alpha = if (amount >= 1f) 1f else 0.3f + amount * 0.4f
     }
 
     // ---- find in page ----

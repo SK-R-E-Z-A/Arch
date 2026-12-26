@@ -27,6 +27,16 @@ class AutoHide @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             if (!value) show()
         }
 
+    /** The page is being dragged down past its top: 0 none, 1 far enough to reload. */
+    var onPull: (Float) -> Unit = {}
+    var onReload: () -> Unit = {}
+
+    private val pullDistance = 110 * resources.displayMetrics.density
+    private var pulling = false
+    private var pull = 0f
+    private var downX = 0f
+    private var downY = 0f
+
     private val turn = 24 * resources.displayMetrics.density
     private var hidden = false
     private var tracking = false
@@ -65,7 +75,40 @@ class AutoHide @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         }
         lastX = ev.x
         lastY = ev.y
+        followPull(ev)
         return super.dispatchTouchEvent(ev)
+    }
+
+    private fun followPull(ev: MotionEvent) {
+        val page = getChildAt(0) as? PageView ?: return
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                // Only a drag that starts at the top: not the end of a long way back up.
+                pulling = page.scrollY == 0
+                page.pastTop = false
+                downX = ev.x
+                downY = ev.y
+                pull = 0f
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> stopPull() // zooming
+            MotionEvent.ACTION_MOVE -> if (pulling && page.pastTop) {
+                val dy = ev.y - downY
+                pull = if (dy > 2 * abs(ev.x - downX)) (dy / pullDistance).coerceAtMost(1f) else 0f
+                onPull(pull)
+            }
+            MotionEvent.ACTION_UP -> {
+                val reload = pulling && pull >= 1f
+                stopPull()
+                if (reload) onReload()
+            }
+            MotionEvent.ACTION_CANCEL -> stopPull()
+        }
+    }
+
+    private fun stopPull() {
+        pulling = false
+        pull = 0f
+        onPull(0f)
     }
 
     private fun follow(dx: Float, dy: Float) {
