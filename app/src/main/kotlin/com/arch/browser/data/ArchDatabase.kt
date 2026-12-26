@@ -57,11 +57,15 @@ class ArchDatabase(context: Context) :
                 "data TEXT)"
         )
         version2(db)
+        version3(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) version2(db)
+        if (oldVersion < 3) version3(db)
     }
+
+    private fun version3(db: SQLiteDatabase) = db.execSQL("ALTER TABLE tabs ADD COLUMN grp TEXT NOT NULL DEFAULT ''")
 
     private fun version2(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE bookmarks ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
@@ -85,7 +89,7 @@ class ArchDatabase(context: Context) :
     fun loadTabs(): List<TabRecord> {
         val out = ArrayList<TabRecord>()
         readableDatabase.rawQuery(
-            "SELECT _id,url,title,scroll_y,position,active FROM tabs ORDER BY position ASC,_id ASC",
+            "SELECT _id,url,title,scroll_y,position,active,grp FROM tabs ORDER BY position ASC,_id ASC",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -97,6 +101,7 @@ class ArchDatabase(context: Context) :
                         scrollY = c.getInt(3),
                         position = c.getInt(4),
                         active = c.getInt(5) == 1,
+                        group = c.getString(6),
                     )
                 )
             }
@@ -112,6 +117,7 @@ class ArchDatabase(context: Context) :
             put("scroll_y", r.scrollY)
             put("position", r.position)
             put("active", if (r.active) 1 else 0)
+            put("grp", r.group)
             put("updated_at", System.currentTimeMillis())
         }
         return if (r.id > 0) {
@@ -130,6 +136,10 @@ class ArchDatabase(context: Context) :
             put("updated_at", System.currentTimeMillis())
         }
         writableDatabase.update("tabs", v, "_id=?", arrayOf(id.toString()))
+    }
+
+    fun setTabGroup(id: Long, group: String) {
+        writableDatabase.update("tabs", ContentValues().apply { put("grp", group) }, "_id=?", arrayOf(id.toString()))
     }
 
     fun deleteTab(id: Long) {
@@ -273,6 +283,6 @@ class ArchDatabase(context: Context) :
 
     companion object {
         private const val NAME = "arch.db"
-        private const val VERSION = 2
+        private const val VERSION = 3
     }
 }

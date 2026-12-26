@@ -8,4 +8,6 @@ data class TabRecord(
     val scrollY: Int,
     val position: Int,
     val active: Boolean,
+    /** Name of the tab group; empty for none. */
+    val group: String = "",
 )

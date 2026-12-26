@@ -42,6 +42,7 @@ import com.arch.browser.engine.PageScripts
 import com.arch.browser.engine.UserScript
 import com.arch.browser.tab.BrowserUiDelegate
 import com.arch.browser.tab.PermissionAsk
+import com.arch.browser.tab.TabGroups
 import com.arch.browser.tab.TabManager
 import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebViewPool
@@ -53,7 +54,9 @@ import com.arch.browser.ui.TabAdapter
 import com.arch.browser.ui.Themes
 import com.arch.browser.ui.Unlock
 import com.arch.browser.ui.addPasteAndGo
+import com.arch.browser.ui.askText
 import com.arch.browser.ui.choose
+import com.arch.browser.ui.confirm
 import com.arch.browser.ui.show
 import com.arch.browser.ui.toast
 import com.arch.browser.util.BrowsingData
@@ -174,10 +177,10 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         }
 
         tabAdapter = TabAdapter(
-            items = emptyList(),
-            activeId = -1L,
             onSelect = { id -> tabs.select(id); closeSheet() },
             onClose = ::closeTab,
+            onTabMenu = ::showTabGroupMenu,
+            onGroupMenu = ::showGroupMenu,
         )
         binding.rvTabs.layoutManager = LinearLayoutManager(this)
         binding.rvTabs.adapter = tabAdapter
@@ -722,7 +725,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     private fun openSheet() {
         refreshSheet()
-        binding.rvTabs.scrollToPosition(tabs.tabs.value.indexOfFirst { it.id == tabs.activeId.value }.coerceAtLeast(0))
+        binding.rvTabs.scrollToPosition(tabAdapter.position(tabs.activeId.value).coerceAtLeast(0))
         binding.tabSheet.visibility = View.VISIBLE
         binding.tabSheet.alpha = 0f
         binding.tabSheet.animate().alpha(1f).setDuration(140).start()
@@ -736,7 +739,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     /** Go to the tab [step] places further, round and round. */
     private fun stepTab(step: Int) {
-        val list = tabs.tabs.value
+        val list = TabGroups.order(tabs.tabs.value)
         if (list.size < 2) return
         tabs.select(list[(list.indexOfFirst { it.id == tabs.activeId.value } + step).mod(list.size)].id)
     }
@@ -757,10 +760,47 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         if (!private) showSnackbar(getString(R.string.tab_closed), R.string.undo) { tabs.reopenClosed() }
     }
 
+    /** Long press on a tab: which group it belongs to. */
+    private fun showTabGroupMenu(tab: TabModel) {
+        fun move(name: String) {
+            tabs.setGroup(tab.id, name)
+            refreshSheet()
+        }
+        val names = tabs.tabs.value.filter { it.isPrivate == tab.isPrivate }.map { it.group }
+            .filter { it.isNotEmpty() && it != tab.group }.distinct()
+        choose(getString(R.string.group_move), buildList {
+            add(getString(R.string.group_new) to { askText(getString(R.string.group_new), hint = getString(R.string.group_name)) { move(it) } })
+            names.forEach { name -> add(name to { move(name) }) }
+            if (tab.group.isNotEmpty()) add(getString(R.string.group_remove) to { move("") })
+        })
+    }
+
+    private fun showGroupMenu(members: List<TabModel>) {
+        val name = members[0].group
+        fun rename(to: String) {
+            members.forEach { tabs.setGroup(it.id, to) }
+            refreshSheet()
+        }
+        choose(getString(R.string.group_header, name, members.size), listOf(
+            getString(R.string.group_new_tab) to { tabs.newTab(private = members[0].isPrivate, group = name); closeSheet() },
+            getString(R.string.group_rename) to {
+                askText(getString(R.string.group_rename), name) { if (it.isNotEmpty()) rename(it) }
+            },
+            getString(R.string.group_ungroup) to { rename("") },
+            getString(R.string.group_close) to {
+                confirm(getString(R.string.group_close), resources.getQuantityString(R.plurals.tab_count, members.size, members.size), R.string.group_close_ok) {
+                    // The one on screen last, so no neighbour gets loaded on the way.
+                    members.sortedBy { it.id == tabs.activeId.value }.forEach { tabs.closeTab(it.id) }
+                    refreshSheet()
+                }
+            },
+        ))
+    }
+
     private fun showTabsMenu(anchor: View) {
         val active = tabs.currentTab() ?: return
         val actions = listOf(
-            R.string.duplicate_tab to { tabs.newTab(active.url, active.isPrivate); closeSheet() },
+            R.string.duplicate_tab to { tabs.newTab(active.url, active.isPrivate, group = active.group); closeSheet() },
             R.string.reopen_tab to { tabs.reopenClosed(); closeSheet() },
             R.string.close_others to { tabs.closeOthers(active.id); refreshSheet() },
             R.string.close_all to { tabs.closeAll(); closeSheet() },
@@ -812,10 +852,12 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     override fun onLongPress(link: String?, image: String?) {
         fun web(url: String?) = url?.takeIf { it.startsWith("http:") || it.startsWith("https:") }
         val private = tabs.currentTab()?.isPrivate == true
+        // A link opened from a grouped tab belongs with it.
+        val group = tabs.currentTab()?.group.orEmpty()
         val actions = buildList<Pair<Int, () -> Unit>> {
             web(link)?.let { url ->
                 add(R.string.open_background to {
-                    tabs.newTab(url, private, background = true)
+                    tabs.newTab(url, private, background = true, group = group)
                     showSnackbar(getString(R.string.opened_background))
                 })
                 if (!private && tabs.supportsPrivate) add(R.string.open_private to { tabs.newTab(url, private = true) })

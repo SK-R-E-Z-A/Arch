@@ -102,7 +102,9 @@ class TabManager(
             first()
             pool.deleteOldPrivate()
             val recs = withContext(Dispatchers.IO) { db.loadTabs() }
-            val models = recs.map { TabModel(it.id, it.url, it.title, it.scrollY, it.position) }.toMutableList()
+            val models = recs.map { rec ->
+                TabModel(rec.id, rec.url, rec.title, rec.scrollY, rec.position).apply { group = rec.group }
+            }.toMutableList()
             var active = recs.firstOrNull { it.active }?.id ?: recs.firstOrNull()?.id ?: -1L
             if (models.isEmpty() && pendingUrl == null) {
                 val id = withContext(Dispatchers.IO) { db.upsertTab(TabRecord(-1, HOME, "", 0, 0, true)) }
@@ -127,19 +129,28 @@ class TabManager(
 
     // ---- tab operations ----
 
-    fun newTab(url: String = HOME, private: Boolean = false, background: Boolean = false) {
-        scope.launch { addTab(url, "", private && supportsPrivate, background) }
+    fun newTab(url: String = HOME, private: Boolean = false, background: Boolean = false, group: String = "") {
+        scope.launch { addTab(url, "", private && supportsPrivate, background, group) }
     }
 
-    private suspend fun addTab(url: String, title: String, private: Boolean, background: Boolean): TabModel {
+    /** Put a tab into the group [name], or take it out of any with an empty one. */
+    fun setGroup(id: Long, name: String) {
+        val tab = tab(id) ?: return
+        tab.group = name.replace(Regex("\\s+"), " ").trim().take(40)
+        val group = tab.group
+        if (!tab.isPrivate) scope.launch(Dispatchers.IO) { db.setTabGroup(id, group) }
+    }
+
+    private suspend fun addTab(url: String, title: String, private: Boolean, background: Boolean, group: String = ""): TabModel {
         restoreJob?.join()
         val position = _tabs.value.size
         val id = if (private) {
             nextPrivateId--
         } else {
-            withContext(Dispatchers.IO) { db.upsertTab(TabRecord(-1, url, title, 0, position, !background)) }
+            withContext(Dispatchers.IO) { db.upsertTab(TabRecord(-1, url, title, 0, position, !background, group)) }
         }
         val tab = TabModel(id, url, title, 0, position, private)
+        tab.group = group
         _tabs.value = _tabs.value + tab
         if (!background) selectInternal(id)
         return tab
@@ -150,7 +161,7 @@ class TabManager(
         val old = closed ?: return
         closed = null
         scope.launch {
-            val tab = addTab(old.url, old.title, private = false, background = true)
+            val tab = addTab(old.url, old.title, private = false, background = true, group = old.group)
             tab.savedState = old.savedState
             tab.scrollY = old.scrollY
             selectInternal(tab.id)

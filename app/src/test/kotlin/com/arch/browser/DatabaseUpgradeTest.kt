@@ -63,7 +63,12 @@ class DatabaseUpgradeTest {
             assertTrue(it.moveToFirst())
             assertEquals("{}", it.getString(0))
         }
-        assertEquals(2, db.readableDatabase.version)
+        assertEquals(3, db.readableDatabase.version)
+    }
+
+    @Test fun `an old tab can join a group`() {
+        db.setTabGroup(4, "Work")
+        assertEquals(listOf("Work"), db.loadTabs().map { it.group })
     }
 
     @Test fun `old bookmarks can be moved to a folder`() {

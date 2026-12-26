@@ -41,6 +41,9 @@ class TabModel(
     }
     var desktop = false
 
+    /** Name of the tab group; empty for none. */
+    var group = ""
+
     /** When the page last killed its renderer (elapsed ms); see TabManager.rendererGone. */
     var crashedAt = 0L
 
