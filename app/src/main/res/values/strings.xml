@@ -126,8 +126,8 @@
     <string name="group_name">Group name</string>
     <string name="group_remove">Remove from group</string>
     <string name="group_header">%1$s (%2$d)</string>
-    <string name="group_open">Group %1$s, %2$d tabs, open</string>
-    <string name="group_folded">Group %1$s, %2$d tabs, folded</string>
+    <string name="group_open">Group %1$s, open, tabs: %2$d</string>
+    <string name="group_folded">Group %1$s, folded, tabs: %2$d</string>
     <string name="group_options">Group options</string>
     <string name="group_new_tab">New tab in this group</string>
     <string name="group_rename">Rename group</string>
