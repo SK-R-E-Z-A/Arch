@@ -1,12 +1,33 @@
-# Arch — ultra-fast, minimal-RAM Android browser
+<div align="center">
 
-Clean-room native **Kotlin** browser on the Android **System WebView** (no bundled
-Chromium, no Flutter/RN, zero `lib/*.so`). Red-on-OLED-black. Zero telemetry.
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="Arch icon">
 
-- **Package:** `com.arch.browser`  ·  **minSdk** 26 · **target/compile** 35
-- **No** Firebase / Crashlytics / Play-Services-Measurement / datatransport / RxJava.
-- Concurrency: Kotlin **Coroutines + StateFlow** only. DI: a tiny `by lazy` service locator.
-- UI: classic Android **Views** (not Compose) — lower heap + faster cold start.
+# Arch
+
+**A small, fast, private browser for Android.**
+
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-native-7F52FF?logo=kotlin&logoColor=white)
+![Telemetry](https://img.shields.io/badge/telemetry-none-E50914)
+
+</div>
+
+Arch is written in Kotlin on top of Android's own WebView, so it ships no browser engine of its own.
+The release build is about 1.6 MB. It has no analytics, no crash reporting and no account.
+
+## Features
+
+| | |
+|---|---|
+| **Private** | Ad and tracker blocking, private tabs with an optional screen lock, per-site camera, microphone and location, HTTP pages ask first |
+| **Tabs** | Tab groups, swipe gestures, keyboard shortcuts, only a few pages kept in memory |
+| **Reading** | Reader mode, read aloud, translate, save as PDF, save pages for offline |
+| **Your way** | Accent colour, corners, pure black, toolbar at top or bottom, choose what the start page and menu show |
+| **Tools** | Downloader with pause and resume, userscripts, element hider, media finder, QR scan and show, page source and network log |
+| **Extras** | Pinned sites, search widget, bookmark folders and import/export, saved passwords, sync over your own WebDAV server, AI assistant with your own server and key |
+
+There is no ready-made download yet: build it from source as below.
 
 ## Build & install
 
@@ -47,15 +68,6 @@ release.keyPassword=...
 | Security | `res/xml/network_security_config.xml`, manifest, `res/xml/*`, `MainActivity.openExternal` | `http://` pages **blocked by the app** until approved per host per session (`TabManager.mayLoad`; the platform flag has to allow cleartext for that to be possible); mixed content never allowed; bad certificates never bypassed; user CAs trusted in **debug only**; FileProvider limited to cache and Arch's downloads; no global JS bridge; external `intent:` URLs sanitized against redirection (CWE-926); cloud backup excludes browsing history (prefs only). |
 | Build | `app/build.gradle.kts`, `gradle.properties` | R8 full mode, `isShrinkResources`, `baseline-prof.txt` + ProfileInstaller. |
 
-## Features
-- Tabs (private too), bookmark folders with HTML import/export, history, themes, custom CSS, search shortcuts, gestures, keyboard shortcuts.
-- Page tools: reader mode, element hider and inspector, media finder, QR show and scan, page source, network and console log, picture-in-picture.
-- Own downloader (pause, resume, retry), ad filter lists, per-site camera/microphone/location, cookie view, Do Not Track.
-- Userscripts, an AI assistant on your own server and key, saved passwords behind the screen lock, bookmark sync over your own WebDAV server.
-- Up to 8 pinned sites on the start page, pull down to reload, app icon shortcuts, a home screen search widget.
-- Tab groups, an optional screen-lock on private tabs, and pages saved for reading offline. Saved pages stay until you delete them, private ones too.
-- A Customize screen: accent colour, corners, pure black, toolbar at top or bottom, what the start page and menu show.
-
 ## Permissions
 | Permission | Why |
 |---|---|
@@ -84,9 +96,10 @@ Both taken unmodified at StevenBlack/hosts commit `8066d290`; compiled together 
 minus `tools/allowlist_domains.txt`.
 
 ## Icons
-Generated from `../arch logo.jpeg` via JDK ImageIO into adaptive foreground/monochrome
+Generated from the Arch logo into adaptive foreground/monochrome
 (108dp), legacy square/round (48dp) and white notification silhouettes (24dp) across all
 five densities, on a `#0A0A0A` background.
 
 ## License
-Apache-2.0, see [LICENSE](LICENSE). Created by [SK-R-E-Z-A](https://github.com/SK-R-E-Z-A); keep the [NOTICE](NOTICE) when you reuse it.
+Apache-2.0, see [LICENSE](LICENSE). Created by [SK-R-E-Z-A](https://github.com/SK-R-E-Z-A).
+If you reuse Arch, keep the [NOTICE](NOTICE), which credits the author.
