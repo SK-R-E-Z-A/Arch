@@ -36,6 +36,9 @@ fun Activity.confirm(title: String, message: String, @StringRes ok: Int, secure:
         .show(secure)
 }
 
+/** Address fields start with "https://"; drop it when a whole address was typed or pasted after it. */
+internal fun unprefilled(text: String) = text.trim().replaceFirst(Regex("^https://(?=https?://)", RegexOption.IGNORE_CASE), "")
+
 fun Activity.askText(title: String, value: String = "", hint: String = "", secret: Boolean = false, done: (String) -> Unit) {
     if (isFinishing) return
     val input = EditText(this).apply {
@@ -49,7 +52,7 @@ fun Activity.askText(title: String, value: String = "", hint: String = "", secre
     AlertDialog.Builder(this)
         .setTitle(title)
         .setView(FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) })
-        .setPositiveButton(android.R.string.ok) { _, _ -> done(input.text.toString().trim()) }
+        .setPositiveButton(android.R.string.ok) { _, _ -> done(unprefilled(input.text.toString())) }
         .setNegativeButton(android.R.string.cancel, null)
         .show(secret || isSecure)
 }
