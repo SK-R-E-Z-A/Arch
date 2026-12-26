@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.arch.browser.R
 import com.arch.browser.databinding.ItemMenuBinding
 import com.arch.browser.databinding.SheetMenuBinding
+import com.arch.browser.util.ServiceLocator
 
 /** The main menu: a row of icon buttons over a grid of labelled tiles. */
 class MenuSheet(
@@ -32,6 +33,7 @@ class MenuSheet(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.apply(context.theme, ServiceLocator.prefs)
         val b = SheetMenuBinding.inflate(layoutInflater)
         setContentView(b.root)
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

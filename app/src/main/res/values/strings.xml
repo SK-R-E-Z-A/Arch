@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Arch</string>
-    <string name="wordmark" translatable="false">Arch<font color="#E50914">.</font></string>
     <string name="url_hint">Search or type a link</string>
     <string name="menu">Menu</string>
     <string name="tabs">Tabs</string>

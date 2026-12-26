@@ -2,6 +2,14 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
     <style name="Theme.Arch" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="archAccent">@color/crimson</item>
+        <item name="archAccentText">@color/crimson_text</item>
+        <item name="archGlow">@color/glow</item>
+        <item name="archBg">@color/background</item>
+        <item name="archSurface">@color/surface</item>
+        <item name="archSurfaceVariant">@color/surface_variant</item>
+        <item name="archCorner">18dp</item>
+        <item name="archPill">28dp</item>
         <item name="colorPrimary">@color/crimson</item>
         <item name="colorPrimaryDark">@color/background</item>
         <item name="colorAccent">@color/crimson_text</item>

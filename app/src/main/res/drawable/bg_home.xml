@@ -2,7 +2,7 @@
 <!-- The start page: one soft light behind the name. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
-        <shape><solid android:color="@color/background" /></shape>
+        <shape><solid android:color="?attr/archBg" /></shape>
     </item>
     <item>
         <shape>
@@ -11,7 +11,7 @@
                 android:centerX="0.15"
                 android:centerY="0.22"
                 android:gradientRadius="220dp"
-                android:startColor="@color/glow"
+                android:startColor="?attr/archGlow"
                 android:endColor="@android:color/transparent" />
         </shape>
     </item>

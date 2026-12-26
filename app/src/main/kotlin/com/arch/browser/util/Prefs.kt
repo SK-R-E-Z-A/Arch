@@ -19,6 +19,20 @@ class Prefs(context: Context) {
     /** 0 dark, 1 light, 2 like the phone. */
     var theme: Int by int("theme", 0)
     var autoHide: Boolean by bool("auto_hide", false)
+
+    // The Customize screen
+    var accent: Int by int("accent", 0)
+    var corners: Int by int("corners", 0)
+    var blackBackground: Boolean by bool("black_background", false)
+    var homeGlow: Boolean by bool("home_glow", true)
+    var barTop: Boolean by bool("bar_top", false)
+    var showBack: Boolean by bool("show_back", true)
+    var homeName: Boolean by bool("home_name", true)
+    var homeSearch: Boolean by bool("home_search", true)
+    var homeSites: Boolean by bool("home_sites", true)
+    var homeRecent: Boolean by bool("home_recent", true)
+    /** Menu tiles the user took out, by the name of their label. */
+    var hiddenTiles: String by string("hidden_tiles", "")
     var imagesOnWifiOnly: Boolean by bool("wifi_images", false)
     var doNotTrack: Boolean by bool("do_not_track", false)
     /** Extra headers for the page loads Arch starts itself. WebView offers no way to add them to links. */
@@ -66,6 +80,14 @@ class Prefs(context: Context) {
     var davUser: String by string("dav_user", "")
     /** Encrypted, see [Secrets]. */
     var davPassword: String by string("dav_password", "")
+
+    fun resetLook() = sp.edit().run {
+        listOf(
+            "accent", "corners", "black_background", "home_glow", "bar_top", "show_back",
+            "home_name", "home_search", "home_sites", "home_recent", "hidden_tiles",
+        ).forEach(::remove)
+        apply()
+    }
 
     /** The user's answer for [host] and "camera", "microphone" or "location"; null if never asked. */
     fun permission(host: String, what: String): Boolean? =

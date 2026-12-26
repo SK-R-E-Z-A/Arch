@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/surface"
+    android:background="?attr/archSurface"
     android:clickable="true"
     android:elevation="7dp"
     android:focusable="true"
@@ -46,7 +46,7 @@
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
         android:text="@string/page_pick_hide"
-        android:textColor="@color/crimson_text"
+        android:textColor="?attr/archAccentText"
         android:textSize="14sp"
         android:textStyle="bold" />
 

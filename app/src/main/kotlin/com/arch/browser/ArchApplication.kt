@@ -1,7 +1,10 @@
 package com.arch.browser
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.os.Bundle
+import com.arch.browser.ui.Look
 import com.arch.browser.ui.Themes
 import com.arch.browser.util.ServiceLocator
 
@@ -19,6 +22,16 @@ class ArchApplication : Application() {
         ServiceLocator.init(this)
         Themes.apply(ServiceLocator.prefs.theme)
         registerActivityLifecycleCallbacks(privateLock)
+        // Runs inside every screen's super.onCreate, before it inflates anything.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: Bundle?) = Look.apply(activity.theme, ServiceLocator.prefs)
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 
     override fun onTrimMemory(level: Int) {

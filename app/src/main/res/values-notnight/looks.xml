@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent_blue_text">#1D4ED8</color>
+    <color name="accent_blue_glow">#1A2563EB</color>
+    <color name="accent_violet_text">#6D28D9</color>
+    <color name="accent_violet_glow">#1A7C3AED</color>
+    <color name="accent_green_text">#166534</color>
+    <color name="accent_green_glow">#1A15803D</color>
+    <color name="accent_amber_text">#92400E</color>
+    <color name="accent_amber_glow">#1AB45309</color>
+    <color name="accent_mono_text">#3F3F46</color>
+    <color name="accent_mono_glow">#1A52525B</color>
+    <color name="black_bg">#F2F2F4</color>
+</resources>

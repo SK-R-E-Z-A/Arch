@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent_blue">#2563EB</color>
+    <color name="accent_blue_text">#7AA2FF</color>
+    <color name="accent_blue_glow">#2E2563EB</color>
+    <color name="accent_violet">#7C3AED</color>
+    <color name="accent_violet_text">#B79CFF</color>
+    <color name="accent_violet_glow">#2E7C3AED</color>
+    <color name="accent_green">#15803D</color>
+    <color name="accent_green_text">#5FD38A</color>
+    <color name="accent_green_glow">#2E15803D</color>
+    <color name="accent_amber">#B45309</color>
+    <color name="accent_amber_text">#FFB84D</color>
+    <color name="accent_amber_glow">#2EB45309</color>
+    <color name="accent_mono">#52525B</color>
+    <color name="accent_mono_text">#D4D4D8</color>
+    <color name="accent_mono_glow">#2E52525B</color>
+    <color name="black_bg">#000000</color>
+
+    <style name="Look.Default" parent="">
+        <item name="archAccent">@color/crimson</item>
+        <item name="archAccentText">@color/crimson_text</item>
+        <item name="archGlow">@color/glow</item>
+        <item name="archBg">@color/background</item>
+        <item name="archSurface">@color/surface</item>
+        <item name="archSurfaceVariant">@color/surface_variant</item>
+        <item name="archCorner">18dp</item>
+        <item name="archPill">28dp</item>
+    </style>
+    <style name="Accent" parent="" />
+    <style name="Accent.Blue" parent="">
+        <item name="colorPrimary">@color/accent_blue</item>
+        <item name="colorAccent">@color/accent_blue_text</item>
+        <item name="archAccent">@color/accent_blue</item>
+        <item name="archAccentText">@color/accent_blue_text</item>
+        <item name="archGlow">@color/accent_blue_glow</item>
+    </style>
+    <style name="Accent.Violet" parent="">
+        <item name="colorPrimary">@color/accent_violet</item>
+        <item name="colorAccent">@color/accent_violet_text</item>
+        <item name="archAccent">@color/accent_violet</item>
+        <item name="archAccentText">@color/accent_violet_text</item>
+        <item name="archGlow">@color/accent_violet_glow</item>
+    </style>
+    <style name="Accent.Green" parent="">
+        <item name="colorPrimary">@color/accent_green</item>
+        <item name="colorAccent">@color/accent_green_text</item>
+        <item name="archAccent">@color/accent_green</item>
+        <item name="archAccentText">@color/accent_green_text</item>
+        <item name="archGlow">@color/accent_green_glow</item>
+    </style>
+    <style name="Accent.Amber" parent="">
+        <item name="colorPrimary">@color/accent_amber</item>
+        <item name="colorAccent">@color/accent_amber_text</item>
+        <item name="archAccent">@color/accent_amber</item>
+        <item name="archAccentText">@color/accent_amber_text</item>
+        <item name="archGlow">@color/accent_amber_glow</item>
+    </style>
+    <style name="Accent.Mono" parent="">
+        <item name="colorPrimary">@color/accent_mono</item>
+        <item name="colorAccent">@color/accent_mono_text</item>
+        <item name="archAccent">@color/accent_mono</item>
+        <item name="archAccentText">@color/accent_mono_text</item>
+        <item name="archGlow">@color/accent_mono_glow</item>
+    </style>
+    <style name="Black" parent="">
+        <item name="archBg">@color/black_bg</item>
+        <item name="android:windowBackground">@color/black_bg</item>
+        <item name="android:colorBackground">@color/black_bg</item>
+        <item name="android:statusBarColor">@color/black_bg</item>
+    </style>
+    <style name="Corners" parent="" />
+    <style name="Corners.Soft" parent="">
+        <item name="archCorner">10dp</item>
+        <item name="archPill">12dp</item>
+    </style>
+    <style name="Corners.Square" parent="">
+        <item name="archCorner">0dp</item>
+        <item name="archPill">2dp</item>
+    </style>
+    <style name="NoGlow" parent="">
+        <item name="archGlow">@android:color/transparent</item>
+    </style>
+</resources>

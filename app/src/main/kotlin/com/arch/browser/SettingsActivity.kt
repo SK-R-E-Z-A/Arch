@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.arch.browser.databinding.ActivitySettingsBinding
 import com.arch.browser.databinding.ItemSettingBinding
+import com.arch.browser.ui.Look
 import com.arch.browser.ui.Themes
 import com.arch.browser.ui.Unlock
 import com.arch.browser.util.BrowsingData
@@ -67,6 +68,9 @@ class SettingsActivity : AppCompatActivity() {
                     Themes.apply(i)
                 }
                 .show()
+        }
+        row(R.string.look_title, R.string.look_summary).root.setOnClickListener {
+            startActivity(Intent(this, CustomizeActivity::class.java))
         }
         toggle(R.string.library_auto_hide, R.string.library_auto_hide_summary, prefs::autoHide)
         if (ServiceLocator.pageScripts.supported) {
@@ -129,8 +133,13 @@ class SettingsActivity : AppCompatActivity() {
 
     private val toggles = ArrayList<() -> Unit>()
 
+    private var look = ""
+
     override fun onStart() {
         super.onStart()
+        val now = Look.stamp(prefs)
+        if (look.isNotEmpty() && look != now) recreate()
+        look = now
         toggles.forEach { it() }
     }
 
@@ -144,6 +153,11 @@ class SettingsActivity : AppCompatActivity() {
             b.toggle.isChecked = value.get()
             ServiceLocator.tabManager.applyPrefs()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        toggles.forEach { it() }
     }
 
     private fun confirmClear() {

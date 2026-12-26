@@ -5,6 +5,10 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +31,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.marginBottom
+import androidx.core.view.marginTop
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
@@ -48,6 +53,7 @@ import com.arch.browser.tab.TabModel
 import com.arch.browser.tab.WebViewPool
 import com.arch.browser.ui.LibraryAdapter
 import com.arch.browser.ui.LibraryItem
+import com.arch.browser.ui.Look
 import com.arch.browser.ui.MenuSheet
 import com.arch.browser.ui.Shortcut
 import com.arch.browser.ui.TabAdapter
@@ -75,6 +81,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     private val tabs: TabManager get() = ServiceLocator.tabManager
 
     private var attachedTabId = -1L
+    /** What this screen was built with; see [Look.stamp]. */
+    private var look = ""
     private var started = false
 
     /** A link to open once deferredInit() runs. */
@@ -135,6 +143,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        look = Look.stamp(ServiceLocator.prefs)
+        applyLook()
         wireChrome()
         // A recreated Activity still carries its launch intent; don't open that link twice.
         if (savedInstanceState == null) {
@@ -187,7 +197,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.homeRecent.layoutManager = LinearLayoutManager(this)
         binding.homeRecent.adapter = recent
         // Best match next to the keyboard, where the thumb is.
-        binding.suggestions.layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, true)
+        binding.suggestions.layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, !ServiceLocator.prefs.barTop)
         binding.suggestions.adapter = suggestions
         binding.btnNewPrivate.visibility = if (tabs.supportsPrivate) View.VISIBLE else View.GONE
 
@@ -219,6 +229,25 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             else -> return
         }
         closeSheet()
+    }
+
+    /** The parts of the Customize screen that are layout rather than theme. */
+    private fun applyLook() {
+        val prefs = ServiceLocator.prefs
+        val bar = resources.getDimensionPixelSize(R.dimen.library_bar)
+        if (prefs.barTop) {
+            listOf(binding.toolbar, binding.findBar, binding.progress).forEach {
+                it.updateLayoutParams<FrameLayout.LayoutParams> { gravity = Gravity.TOP }
+            }
+            listOf(binding.webContainer, binding.homeOverlay, binding.suggestions, binding.progress).forEach {
+                it.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = 0; topMargin = bar }
+            }
+            binding.pullHint.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = bar }
+            binding.webContainer.atTop = true
+        }
+        binding.btnBack.visibility = if (prefs.showBack) View.VISIBLE else View.GONE
+        binding.homeTitle.visibility = if (prefs.homeName) View.VISIBLE else View.GONE
+        binding.homeSearch.visibility = if (prefs.homeSearch) View.VISIBLE else View.GONE
     }
 
     private fun wireChrome() {
@@ -463,14 +492,23 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         val (saved, visited) = withContext(Dispatchers.IO) {
             if (private) emptyList<PageRecord>() to emptyList() else db.bookmarks().take(4) to db.recent(4)
         }
-        binding.homeTitle.setText(if (private) R.string.private_title else R.string.wordmark)
+        binding.homeTitle.text = if (private) getString(R.string.private_title) else wordmark()
         binding.homePrivate.visibility = if (private) View.VISIBLE else View.GONE
         // Until something is pinned, the first bookmarks stand in.
         val pinned = if (private) emptyList() else ServiceLocator.prefs.pinned()
-        showShortcuts(pinned.ifEmpty { saved.map { it.url to it.title } })
-        binding.homeRecentTitle.visibility = if (visited.isEmpty()) View.GONE else View.VISIBLE
-        recent.submit(visited.map { LibraryItem.Page(it) })
+        val sites = pinned.ifEmpty { saved.map { it.url to it.title } }
+        showShortcuts(if (ServiceLocator.prefs.homeSites) sites else emptyList())
+        val shown = if (ServiceLocator.prefs.homeRecent) visited else emptyList()
+        binding.homeRecentTitle.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+        recent.submit(shown.map { LibraryItem.Page(it) })
         lookUp(pinned.map { it.first }.ifEmpty { saved.map { it.url } })
+    }
+
+    /** "Arch." with the dot in the accent colour. */
+    private fun wordmark(): CharSequence {
+        val accent = TypedValue().also { theme.resolveAttribute(R.attr.archAccent, it, true) }.data
+        val name = getString(R.string.app_name)
+        return SpannableString("$name.").apply { setSpan(ForegroundColorSpan(accent), name.length, length, 0) }
     }
 
     /** Tiles of the start page, four to a row. */
@@ -563,13 +601,15 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         val hides = ServiceLocator.prefs.autoHide && !fullscreen && !accessibility.isTouchExplorationEnabled
         val bar = resources.getDimensionPixelSize(R.dimen.library_bar)
         // While typing into a page the bar stays, and must not cover the field.
-        setBottomMargin(binding.webContainer, if (fullscreen || (hides && !keyboardOpen)) 0 else bar)
-        setBottomMargin(binding.progress, if (fullscreen) 0 else bar)
+        setBarMargin(binding.webContainer, if (fullscreen || (hides && !keyboardOpen)) 0 else bar)
+        setBarMargin(binding.progress, if (fullscreen) 0 else bar)
         binding.webContainer.active = hides
     }
 
-    private fun setBottomMargin(view: View, margin: Int) {
-        if (view.marginBottom != margin) view.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = margin }
+    private fun setBarMargin(view: View, margin: Int) {
+        val top = ServiceLocator.prefs.barTop
+        if ((if (top) view.marginTop else view.marginBottom) == margin) return
+        view.updateLayoutParams<ViewGroup.MarginLayoutParams> { if (top) topMargin = margin else bottomMargin = margin }
     }
 
     private fun showSystemBars(show: Boolean) {
@@ -657,7 +697,8 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
                 startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
             })
         }
-        return MenuSheet(this, quick, tiles)
+        val hidden = prefs.hiddenTiles.split(' ')
+        return MenuSheet(this, quick, tiles.filterNot { resources.getResourceEntryName(it.label) in hidden })
     }
 
     /** The lines behind the "Page tools" tile. */
@@ -1101,6 +1142,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
 
     override fun onResume() {
         super.onResume()
+        if (look != Look.stamp(ServiceLocator.prefs)) return recreate()
         layoutPage() // the setting may have changed
     }
 

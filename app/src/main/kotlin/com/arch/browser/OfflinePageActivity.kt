@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.arch.browser.util.ServiceLocator
 
 /**
  * Shows one saved page. This WebView alone may read files, because an archive is one; so it runs no
@@ -42,7 +43,7 @@ class OfflinePageActivity : AppCompatActivity() {
         }
         page = wv
         val root = FrameLayout(this)
-        root.setBackgroundColor(getColor(R.color.background))
+        root.setBackgroundColor(if (ServiceLocator.prefs.blackBackground) getColor(R.color.black_bg) else getColor(R.color.background))
         root.addView(wv)
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->

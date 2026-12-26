@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the Customize screen can change; see Look. -->
+<resources>
+    <attr name="archAccent" format="color" />
+    <attr name="archAccentText" format="color" />
+    <attr name="archGlow" format="color" />
+    <attr name="archBg" format="color" />
+    <attr name="archSurface" format="color" />
+    <attr name="archSurfaceVariant" format="color" />
+    <attr name="archCorner" format="dimension" />
+    <attr name="archPill" format="dimension" />
+</resources>

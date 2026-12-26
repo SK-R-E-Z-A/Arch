@@ -21,6 +21,9 @@ class AutoHide @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     /** Moved together, by the height of the first. */
     var bars: List<View> = emptyList()
 
+    /** The bars lie over the top edge instead, and leave upwards. */
+    var atTop = false
+
     var active = false
         set(value) {
             field = value
@@ -128,7 +131,7 @@ class AutoHide @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         if (hidden || !active || bars.any { it.hasFocus() }) return
         if (ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true) return
         hidden = true
-        slide((bars.firstOrNull()?.height ?: 0).toFloat())
+        slide((bars.firstOrNull()?.height ?: 0).toFloat() * if (atTop) -1 else 1)
     }
 
     private fun slide(y: Float) = bars.forEach { it.animate().translationY(y).setDuration(160).start() }

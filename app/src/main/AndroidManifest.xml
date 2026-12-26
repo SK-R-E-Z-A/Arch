@@ -149,6 +149,12 @@
             android:theme="@style/Theme.Arch" />
 
         <activity
+            android:name=".CustomizeActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
+            android:exported="false"
+            android:theme="@style/Theme.Arch" />
+
+        <activity
             android:name=".OfflineActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|density"
             android:exported="false"

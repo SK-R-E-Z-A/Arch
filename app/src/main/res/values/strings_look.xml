@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_title">Customize</string>
+    <string name="look_summary">Colours, corners, toolbar, start page and menu</string>
+    <string name="look_accent">Accent colour</string>
+    <string name="look_corners">Corners</string>
+    <string name="look_bar">Toolbar position</string>
+    <string name="look_bottom">Bottom</string>
+    <string name="look_top">Top</string>
+    <string name="look_black">Pure black background (dark theme)</string>
+    <string name="look_back">Back button in the toolbar</string>
+    <string name="look_name">Start page: name</string>
+    <string name="look_glow">Start page: glow</string>
+    <string name="look_search">Start page: search box</string>
+    <string name="look_sites">Start page: site tiles</string>
+    <string name="look_recent">Start page: recent pages</string>
+    <string name="look_menu">Choose menu items</string>
+    <string name="look_reset">Reset to the default look</string>
+    <string name="look_crimson">Crimson</string>
+    <string name="look_blue">Blue</string>
+    <string name="look_violet">Violet</string>
+    <string name="look_green">Green</string>
+    <string name="look_amber">Amber</string>
+    <string name="look_mono">Mono</string>
+    <string name="look_round">Round</string>
+    <string name="look_soft">Soft</string>
+    <string name="look_square">Square</string>
+</resources>

@@ -54,6 +54,7 @@ release.keyPassword=...
 - Userscripts, an AI assistant on your own server and key, saved passwords behind the screen lock, bookmark sync over your own WebDAV server.
 - Up to 8 pinned sites on the start page, pull down to reload, app icon shortcuts, a home screen search widget.
 - Tab groups, an optional screen-lock on private tabs, and pages saved for reading offline. Saved pages stay until you delete them, private ones too.
+- A Customize screen: accent colour, corners, pure black, toolbar at top or bottom, what the start page and menu show.
 
 ## Permissions
 | Permission | Why |

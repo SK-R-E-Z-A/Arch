@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background"
+    android:background="?attr/archBg"
     android:focusableInTouchMode="true">
 
     <!-- The root is focusable so that focus lost by a removed page doesn't land in the address bar. -->
@@ -23,7 +23,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_marginBottom="@dimen/library_bar"
-                android:background="@color/background" />
+                android:background="?attr/archBg" />
 
             <!-- Native home / new-tab screen, shown when the active tab is blank -->
             <ScrollView
@@ -49,7 +49,7 @@
                         android:layout_height="wrap_content"
                         android:paddingStart="20dp"
                         android:paddingEnd="20dp"
-                        android:text="@string/wordmark"
+                        android:text="@string/app_name"
                         android:textColor="@color/text_primary"
                         android:fontFamily="sans-serif-light"
                         android:letterSpacing="-0.03"
@@ -123,7 +123,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_marginBottom="@dimen/library_bar"
-                android:background="@color/background"
+                android:background="?attr/archBg"
                 android:clipToPadding="false"
                 android:padding="12dp"
                 android:visibility="gone" />
@@ -157,7 +157,7 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/library_bar"
             android:layout_gravity="bottom"
-            android:background="@color/background"
+            android:background="?attr/archBg"
             android:clickable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
@@ -225,7 +225,7 @@
             android:layout_width="match_parent"
             android:layout_height="@dimen/library_bar"
             android:layout_gravity="bottom"
-            android:background="@color/background"
+            android:background="?attr/archBg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="4dp"
@@ -325,7 +325,7 @@
         android:id="@+id/private_lock"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/background"
+        android:background="?attr/archBg"
         android:clickable="true"
         android:gravity="center"
         android:orientation="vertical"
@@ -381,7 +381,7 @@
         android:id="@+id/tab_sheet"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/background"
+        android:background="?attr/archBg"
         android:clickable="true"
         android:focusable="false"
         android:orientation="vertical"
@@ -508,7 +508,7 @@
             android:gravity="center"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:textColor="@color/crimson_text"
+            android:textColor="?attr/archAccentText"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
