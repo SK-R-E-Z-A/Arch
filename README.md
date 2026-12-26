@@ -44,7 +44,7 @@ The release build is about 1.6 MB. It has no analytics, no crash reporting and n
 | **Tools** | Downloader with pause and resume, userscripts, element hider, media finder, QR scan and show, page source and network log |
 | **Extras** | Pinned sites, search widget, bookmark folders and import/export, saved passwords, sync over your own WebDAV server, AI assistant with your own server and key |
 
-There is no ready-made download yet: build it from source as below.
+**[Download the APK](https://github.com/SK-R-E-Z-A/Arch/releases/latest)**, or build it from source as below.
 
 ## Build & install
 
