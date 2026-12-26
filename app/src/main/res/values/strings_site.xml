@@ -11,7 +11,7 @@
     <string name="site_camera">Camera</string>
     <string name="site_microphone">Microphone</string>
     <string name="site_location">Location</string>
-    <string name="site_no_app_permission">Arch itself has no permission for this. You can allow it in Android\'s settings.</string>
+    <string name="site_no_app_permission">Allow this for Arch in Android\'s settings.</string>
 
     <string name="site_cookies">Cookies</string>
     <string name="site_cookies_empty">No cookies for this page</string>

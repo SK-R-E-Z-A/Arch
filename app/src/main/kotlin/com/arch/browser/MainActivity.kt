@@ -202,11 +202,13 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         binding.btnSheetMenu.setOnClickListener { showTabsMenu(it) }
         wireFindBar()
 
-        binding.urlBar.setOnEditorActionListener { _, actionId, _ ->
+        binding.urlBar.setOnEditorActionListener { _, actionId, event ->
+            // A keyboard's Enter comes as a key event without an action, once down and once up.
+            val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
-                actionId == EditorInfo.IME_ACTION_SEARCH
+                actionId == EditorInfo.IME_ACTION_SEARCH || enter
             ) {
-                submitOmnibox()
+                if (!enter || event?.action == KeyEvent.ACTION_DOWN) submitOmnibox()
                 true
             } else false
         }

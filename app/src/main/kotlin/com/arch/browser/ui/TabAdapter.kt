@@ -35,7 +35,7 @@ class TabAdapter(
         val label = UrlUtils.displayLabel(tab.url)
         b.tvTabTitle.text = if (label.isEmpty()) b.root.context.getString(R.string.new_tab) else tab.title.ifEmpty { label }
         b.tvTabUrl.text = label
-        b.site.show(tab.url, tab.icon, stored = !tab.isPrivate)
+        b.site.show(tab.url, tab.pageIcon, stored = !tab.isPrivate)
         if (tab.isPrivate) b.tvTabUrl.text = b.root.context.getString(R.string.private_tab) + (if (label.isEmpty()) "" else " · $label")
         b.root.isSelected = tab.id == activeId
         b.root.setOnClickListener { onSelect(tab.id) }

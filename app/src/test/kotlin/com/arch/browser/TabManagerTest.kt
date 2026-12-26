@@ -257,4 +257,15 @@ class TabManagerTest {
         override fun getMethod() = "GET"
         override fun getRequestHeaders() = emptyMap<String, String>()
     }
+
+    @Test
+    fun `the last site's icon is not taken for the next site`() {
+        val icon = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        val tab = com.arch.browser.tab.TabModel(1, "https://one.example/", "")
+        assertTrue(tab.takeIcon(icon))
+        tab.url = "https://two.example/"
+        assertNull(tab.pageIcon)
+        org.junit.Assert.assertFalse(tab.takeIcon(icon))
+        assertNull(tab.pageIcon)
+    }
 }

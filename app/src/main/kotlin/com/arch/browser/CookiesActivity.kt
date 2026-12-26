@@ -49,7 +49,7 @@ class CookiesActivity : ListScreen(R.string.site_cookies, R.string.site_cookies_
     private fun refresh() = show(cookies().map { c ->
         Row(
             title = c.name,
-            detail = listOfNotNull(c.value, c.domain?.plus(c.path.orEmpty())).joinToString("\n"),
+            detail = listOfNotNull(c.domain?.plus(c.path.orEmpty()), c.value).joinToString("\n"),
             button = R.drawable.ic_close,
             buttonLabel = R.string.delete,
             onButton = { delete(listOf(c)) },

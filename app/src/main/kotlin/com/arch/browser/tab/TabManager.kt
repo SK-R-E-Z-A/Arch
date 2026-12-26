@@ -420,7 +420,7 @@ class TabManager(
     fun rulesLoaded() = _tabs.value.forEach { tab -> tab.webView?.url?.let { documentReady(tab, it) } }
 
     override fun icon(tab: TabModel, icon: Bitmap) {
-        tab.icon = icon
+        if (!tab.takeIcon(icon)) return
         delegate?.onTabMetaChanged()
         val host = UrlUtils.host(tab.url) ?: return
         if (tab.isPrivate) return

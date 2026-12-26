@@ -12,6 +12,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import com.arch.browser.ui.toast
 import com.arch.browser.engine.Speaker
 import com.arch.browser.engine.bounded
 import com.arch.browser.tab.TabModel
@@ -81,14 +82,15 @@ class PageTools(
 
     fun addToHome(tab: TabModel) {
         val label = tab.title.ifEmpty { UrlUtils.displayLabel(tab.url) }
-        val icon = tab.icon?.let(IconCompat::createWithBitmap)
+        val icon = tab.pageIcon?.let(IconCompat::createWithBitmap)
             ?: IconCompat.createWithResource(activity, R.mipmap.ic_launcher)
         val shortcut = ShortcutInfoCompat.Builder(activity, tab.url)
             .setShortLabel(label)
             .setIcon(icon)
             .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(tab.url), activity, MainActivity::class.java))
             .build()
-        ShortcutManagerCompat.requestPinShortcut(activity, shortcut, null)
+        // Some launchers cannot pin, and say so only through this result.
+        if (!ShortcutManagerCompat.requestPinShortcut(activity, shortcut, null)) activity.toast(R.string.add_to_home_unsupported)
     }
 
     fun pageInfo(wv: WebView?, tab: TabModel) {

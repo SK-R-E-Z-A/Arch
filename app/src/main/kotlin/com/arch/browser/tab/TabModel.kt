@@ -3,6 +3,7 @@ package com.arch.browser.tab
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.webkit.WebView
+import com.arch.browser.util.UrlUtils
 
 /**
  * In-memory tab. [webView] is non-null only while this tab holds a live renderer;
@@ -24,7 +25,20 @@ class TabModel(
     /** One-shot scroll target applied on the next onPageFinished, then cleared. */
     var pendingScrollY: Int = 0
 
-    var icon: Bitmap? = null
+    private var icon: Bitmap? = null
+    private var iconHost: String? = null
+
+    /** The icon of the page [url] names, or null. */
+    val pageIcon: Bitmap? get() = icon.takeIf { UrlUtils.host(url) == iconHost }
+
+    /** WebView can report the last site's icon again on a site that has none; false for that one. */
+    fun takeIcon(offered: Bitmap): Boolean {
+        val host = UrlUtils.host(url)
+        if (host != iconHost && icon?.sameAs(offered) == true) return false
+        icon = offered
+        iconHost = host
+        return true
+    }
     var desktop = false
 
     /** When the page last killed its renderer (elapsed ms); see TabManager.rendererGone. */

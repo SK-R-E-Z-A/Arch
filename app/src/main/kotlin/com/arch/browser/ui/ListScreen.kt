@@ -112,6 +112,7 @@ abstract class ListScreen(
             if (row.icon != 0) b.site.favicon.setImageResource(row.icon)
             b.tvTabTitle.text = row.title
             b.tvTabUrl.text = row.detail
+            b.tvTabUrl.maxLines = row.detail.count { it == '\n' } + 1
             b.tvTabUrl.visibility = if (row.detail.isEmpty()) View.GONE else View.VISIBLE
             b.btnTabClose.visibility = if (row.button == 0) View.GONE else View.VISIBLE
             if (row.button != 0) {
