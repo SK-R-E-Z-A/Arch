@@ -44,12 +44,28 @@ release.keyPassword=...
 | Settings | `util/Prefs`, `SettingsActivity` | `settings.xml` lists sites with ads allowed, so it is left out of cloud backup. |
 | Ad/tracker blocking | `engine/ContentBlocker` | Memory-mapped sorted FNV-1a hash table (`assets/blocklist.bin`, kept uncompressed). Binary-search match in `shouldInterceptRequest`; ~0 ART heap. Never blocks a page load or a site's own host. Rebuild via `tools/BlockListGen.java`. |
 | Storage | `data/ArchDatabase` | SQLite **WAL**, `synchronous=NORMAL`, indexed `tabs`/`history`/`bookmarks`/`site_settings`. |
-| Security | `res/xml/network_security_config.xml`, manifest, `res/xml/*`, `MainActivity.openExternal` | `http://` pages **blocked by the app** until approved per host per session (`TabManager.mayLoad`; the platform flag has to allow cleartext for that to be possible); mixed content never allowed; bad certificates never bypassed; user CAs trusted in **debug only**; FileProvider limited to `cache-path`; no global JS bridge; external `intent:` URLs sanitized against redirection (CWE-926); cloud backup excludes browsing history (prefs only). |
+| Security | `res/xml/network_security_config.xml`, manifest, `res/xml/*`, `MainActivity.openExternal` | `http://` pages **blocked by the app** until approved per host per session (`TabManager.mayLoad`; the platform flag has to allow cleartext for that to be possible); mixed content never allowed; bad certificates never bypassed; user CAs trusted in **debug only**; FileProvider limited to cache and Arch's downloads; no global JS bridge; external `intent:` URLs sanitized against redirection (CWE-926); cloud backup excludes browsing history (prefs only). |
 | Build | `app/build.gradle.kts`, `gradle.properties` | R8 full mode, `isShrinkResources`, `baseline-prof.txt` + ProfileInstaller. |
 
-## Known v1 gaps (intentional, documented)
-- `blob:` and `data:` downloads aren't supported (DownloadManager can't fetch them).
-- On Android 8-9 downloads go to the app's own folder, which needs no storage permission.
+## Features
+- Tabs (private too), bookmark folders with HTML import/export, history, themes, custom CSS, search shortcuts, gestures, keyboard shortcuts.
+- Page tools: reader mode, element hider and inspector, media finder, QR show and scan, page source, network and console log, picture-in-picture.
+- Own downloader (pause, resume, retry), ad filter lists, per-site camera/microphone/location, cookie view, Do Not Track.
+- Userscripts, an AI assistant on your own server and key, saved passwords behind the screen lock, bookmark sync over your own WebDAV server.
+
+## Permissions
+| Permission | Why |
+|---|---|
+| Internet, network state | Browsing; "images on Wi-Fi only" |
+| Foreground service (data sync), notifications | Downloads that keep running |
+| Camera, microphone, audio settings, location | Only when a site you allow asks, or to scan a QR code |
+
+## Known gaps
+- Blob files fail if the page withdraws them or forbids reading; streamed video cannot be downloaded.
+- Downloaded APK files may not open for installing (Arch does not ask for that permission).
+- Subscribed ad lists use host rules and per-site hiding only.
+- Reader mode and the element picker do not see inside frames or shadow DOM.
+- Add to Home works only if the home screen app supports pinned shortcuts.
 - A 307/308 redirect of a form POST from https to http is caught only after the request was sent.
 - WebView navigation back-stack survives tab switches/trims (saved Bundle) but not a full
   process death (only URL + scroll are persisted to disk there).
