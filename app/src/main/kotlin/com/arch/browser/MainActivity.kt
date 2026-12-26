@@ -75,6 +75,9 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     /** A link to open once deferredInit() runs. */
     private var pendingUrl: String? = null
 
+    /** The action of an app-icon shortcut, waiting for the same. */
+    private var pendingAction: String? = null
+
     private val library = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val url = it.data?.getStringExtra(LibraryActivity.EXTRA_URL) ?: return@registerForActivityResult
         when {
@@ -123,7 +126,12 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
         setContentView(binding.root)
         wireChrome()
         // A recreated Activity still carries its launch intent; don't open that link twice.
-        if (savedInstanceState == null) pendingUrl = extractUrl(intent)
+        if (savedInstanceState == null) {
+            pendingUrl = extractUrl(intent)
+            pendingAction = intent.action
+            // A new tab on a cold start is the blank page that restore() adds for a link.
+            if (pendingAction == AppShortcuts.NEW_TAB) pendingUrl = TabManager.HOME
+        }
         // Defer every heavy touch (WebView, DB, restore) until the first frame is drawn.
         binding.root.post { deferredInit() }
     }
@@ -179,6 +187,19 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
             if (ServiceLocator.prefs.clearOnStart) BrowsingData.clear(app)
             ServiceLocator.pageScripts.load() // before the first page, or it would miss them
         }
+        if (pendingAction != AppShortcuts.NEW_TAB) runAction(pendingAction)
+        val private = tabs.supportsPrivate
+        lifecycleScope.launch(Dispatchers.IO) { AppShortcuts.publish(app, private) }
+    }
+
+    private fun runAction(action: String?) {
+        when (action) {
+            AppShortcuts.NEW_TAB -> tabs.newTab()
+            AppShortcuts.PRIVATE_TAB -> if (tabs.supportsPrivate) tabs.newTab(private = true) else return
+            AppShortcuts.SCAN -> extras.scan()
+            else -> return
+        }
+        closeSheet()
     }
 
     private fun wireChrome() {
@@ -903,6 +924,7 @@ class MainActivity : AppCompatActivity(), BrowserUiDelegate {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (started) runAction(intent.action) else pendingAction = intent.action
         val url = extractUrl(intent) ?: return
         if (started) tabs.newTab(url) else pendingUrl = url
     }
